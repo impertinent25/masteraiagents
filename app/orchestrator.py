@@ -12,6 +12,7 @@ from .events import bus
 from .second_brain import search_second_brain, log_mission_to_second_brain
 from .learning_engine import learn_from_mission
 from .antigravity_bridge import build_antigravity_context, dispatch_mission_handoff
+from .subagents import select_subagent_context
 
 SYSTEM_PROMPT = (
     "Você é um especialista do MASTER AI. Responda em português. "
@@ -122,6 +123,9 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     rag_context = build_rag_context(session, mission.objective, squad.id, limit=3)
     sb_context = search_second_brain(mission.objective, limit=3)
     ag_context = build_antigravity_context(mission.objective)
+    sub_context = select_subagent_context(squad.id, mission.objective)
+    if sub_context:
+        ag_context = f"{ag_context}\n\n{sub_context}".strip() if ag_context else sub_context
     if ag_context:
         sb_context = f"{sb_context}\n\n{ag_context}".strip() if sb_context else ag_context
     if sb_context:

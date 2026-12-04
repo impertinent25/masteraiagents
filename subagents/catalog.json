@@ -1,0 +1,290 @@
+[
+  {
+    "id": "01-xquads",
+    "parent_squad_id": "agents",
+    "agents_count": 1,
+    "agents": [
+      "xquads-chief"
+    ]
+  },
+  {
+    "id": "advisory-board",
+    "parent_squad_id": "project_management",
+    "agents_count": 11,
+    "agents": [
+      "board-chair",
+      "brene-brown",
+      "charlie-munger",
+      "derek-sivers",
+      "naval-ravikant",
+      "patrick-lencioni",
+      "peter-thiel",
+      "ray-dalio",
+      "reid-hoffman",
+      "simon-sinek",
+      "yvon-chouinard"
+    ]
+  },
+  {
+    "id": "brand-squad",
+    "parent_squad_id": "product_saas",
+    "agents_count": 15,
+    "agents": [
+      "al-ries",
+      "alina-wheeler",
+      "archetype-consultant",
+      "brand-chief",
+      "byron-sharp",
+      "david-aaker",
+      "denise-yohn",
+      "domain-scout",
+      "donald-miller",
+      "emily-heyward",
+      "jean-noel-kapferer",
+      "kevin-keller",
+      "marty-neumeier",
+      "miller-sticky-brand",
+      "naming-strategist"
+    ]
+  },
+  {
+    "id": "c-level-squad",
+    "parent_squad_id": "architecture",
+    "agents_count": 6,
+    "agents": [
+      "caio-architect",
+      "cio-engineer",
+      "cmo-architect",
+      "coo-orchestrator",
+      "cto-architect",
+      "vision-chief"
+    ]
+  },
+  {
+    "id": "claude-code-mastery",
+    "parent_squad_id": "mcp",
+    "agents_count": 8,
+    "agents": [
+      "claude-mastery-chief",
+      "config-engineer",
+      "hooks-architect",
+      "mcp-integrator",
+      "project-integrator",
+      "roadmap-sentinel",
+      "skill-craftsman",
+      "swarm-orchestrator"
+    ]
+  },
+  {
+    "id": "copy-master",
+    "parent_squad_id": "apis_prompting",
+    "agents_count": 33,
+    "agents": [
+      "alex-hormozi",
+      "andre-chaperon",
+      "ben-settle",
+      "blair-warren",
+      "chris-voss",
+      "claude-hopkins",
+      "clayton-makepeace",
+      "copy-master-chief",
+      "dan-kennedy",
+      "dan-koe",
+      "david-deutsch",
+      "david-ogilvy",
+      "eugene-schwartz",
+      "evaldo-albuquerque",
+      "frank-kern",
+      "gary-bencivenga",
+      "gary-halbert",
+      "jim-rutz",
+      "joanna-wiebe",
+      "joe-sugarman",
+      "john-caples",
+      "john-carlton",
+      "jon-benson",
+      "oren-klaff",
+      "parris-lampropoulos",
+      "robert-cialdini",
+      "robert-collier",
+      "rosser-reeves",
+      "russell-brunson",
+      "ry-schwartz",
+      "sabri-suby",
+      "stefan-georgi",
+      "todd-brown"
+    ]
+  },
+  {
+    "id": "copy-squad",
+    "parent_squad_id": "product_saas",
+    "agents_count": 23,
+    "agents": [
+      "andre-chaperon",
+      "ben-settle",
+      "claude-hopkins",
+      "clayton-makepeace",
+      "copy-chief",
+      "dan-kennedy",
+      "dan-koe",
+      "david-deutsch",
+      "david-ogilvy",
+      "eugene-schwartz",
+      "frank-kern",
+      "gary-bencivenga",
+      "gary-halbert",
+      "jim-rutz",
+      "joe-sugarman",
+      "john-carlton",
+      "jon-benson",
+      "parris-lampropoulos",
+      "robert-collier",
+      "russell-brunson",
+      "ry-schwartz",
+      "stefan-georgi",
+      "todd-brown"
+    ]
+  },
+  {
+    "id": "cybersecurity",
+    "parent_squad_id": "security_governance",
+    "agents_count": 15,
+    "agents": [
+      "busterer",
+      "cartographer",
+      "chris-sanders",
+      "command-generator",
+      "cyber-chief",
+      "dirber",
+      "fuzzer",
+      "georgia-weidman",
+      "jim-manico",
+      "marcus-carey",
+      "omar-santos",
+      "peter-kim",
+      "ripper",
+      "rogue",
+      "shannon-runner"
+    ]
+  },
+  {
+    "id": "data-squad",
+    "parent_squad_id": "data_finetuning",
+    "agents_count": 7,
+    "agents": [
+      "avinash-kaushik",
+      "data-chief",
+      "david-spinks",
+      "nick-mehta",
+      "peter-fader",
+      "sean-ellis",
+      "wes-kao"
+    ]
+  },
+  {
+    "id": "design-squad",
+    "parent_squad_id": "ux_ui",
+    "agents_count": 8,
+    "agents": [
+      "brad-frost",
+      "dan-mall",
+      "dave-malouf",
+      "design-chief",
+      "design-system-architect",
+      "ui-engineer",
+      "ux-designer",
+      "visual-generator"
+    ]
+  },
+  {
+    "id": "hormozi-squad",
+    "parent_squad_id": "product_saas",
+    "agents_count": 16,
+    "agents": [
+      "hormozi-ads",
+      "hormozi-advisor",
+      "hormozi-audit",
+      "hormozi-chief",
+      "hormozi-closer",
+      "hormozi-content",
+      "hormozi-copy",
+      "hormozi-hooks",
+      "hormozi-launch",
+      "hormozi-leads",
+      "hormozi-models",
+      "hormozi-offers",
+      "hormozi-pricing",
+      "hormozi-retention",
+      "hormozi-scale",
+      "hormozi-workshop"
+    ]
+  },
+  {
+    "id": "marketing-squad",
+    "parent_squad_id": "product_saas",
+    "agents_count": 5,
+    "agents": [
+      "donald-miller",
+      "eugene-schwartz",
+      "marketing-chief",
+      "pedro-sobral",
+      "visual-generator"
+    ]
+  },
+  {
+    "id": "movement",
+    "parent_squad_id": "product_saas",
+    "agents_count": 7,
+    "agents": [
+      "analista-de-impacto",
+      "estrategista-de-ciclo",
+      "fenomenologo",
+      "identitario",
+      "manifestador",
+      "movement-architect",
+      "movement-chief"
+    ]
+  },
+  {
+    "id": "storytelling",
+    "parent_squad_id": "apis_prompting",
+    "agents_count": 12,
+    "agents": [
+      "blake-snyder",
+      "dan-harmon",
+      "joseph-campbell",
+      "keith-johnstone",
+      "kindra-hall",
+      "marshall-ganz",
+      "matthew-dicks",
+      "nancy-duarte",
+      "oren-klaff",
+      "park-howell",
+      "shawn-coyne",
+      "story-chief"
+    ]
+  },
+  {
+    "id": "traffic-masters",
+    "parent_squad_id": "product_saas",
+    "agents_count": 16,
+    "agents": [
+      "ad-midas",
+      "ads-analyst",
+      "creative-analyst",
+      "depesh-mandalia",
+      "fiscal",
+      "kasim-aslam",
+      "media-buyer",
+      "molly-pittman",
+      "nicholas-kusmich",
+      "pedro-sobral",
+      "performance-analyst",
+      "pixel-specialist",
+      "ralph-burns",
+      "scale-optimizer",
+      "tom-breeze",
+      "traffic-chief"
+    ]
+  }
+]

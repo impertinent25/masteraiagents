@@ -10,6 +10,7 @@ from .events import bus
 from .llm import configured_providers
 from .antigravity_bridge import get_antigravity_status, dispatch_mission_handoff
 from .learning_engine import LearnedInsight, distill_all_articles, learn_from_mission
+from .subagents import list_subagents_for_squad
 from .mcp_server import handle_jsonrpc
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -783,3 +784,9 @@ def learning_summary(limit: int = 20, session: Session = Depends(get_session)):
     rows = list(session.exec(select(LearnedInsight).order_by(LearnedInsight.id.desc()).limit(max(1, min(limit, 100)))).all())
     total = len(session.exec(select(LearnedInsight)).all())
     return {"total_insights": total, "recent": rows}
+
+
+@app.get("/subagents", tags=["Squads & Missões"], summary="Lista os 15 Xquads (183 subagentes) mapeados aos 12 squads")
+def get_subagents(squad_id: Optional[str] = None):
+    items = list_subagents_for_squad(squad_id)
+    return {"xquads_count": len(items), "total_subagents": sum(i["agents_count"] for i in items), "subagents": items}
