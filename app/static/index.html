@@ -39,10 +39,11 @@
 
     /* App Shell */
     :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 82px 1fr 360px; grid-template-rows: 58px 1fr; height: 100vh; transition: grid-template-columns 0.2s ease; }
-    .app.rail-collapsed { grid-template-columns: 82px 1fr 0px; }
+    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 256px 1fr 340px; grid-template-rows: 54px 1fr; height: 100vh; transition: grid-template-columns 0.2s ease; }
+    .app.rail-collapsed { grid-template-columns: 256px 1fr 0px; }
     .app.rail-collapsed aside.right-rail { display: none; }
-    @media (max-width: 1120px) { .app { grid-template-columns: 64px 1fr; } .right-rail { display: none; } }
+    @media (max-width: 1120px) { .app, .app.rail-collapsed { grid-template-columns: 210px 1fr; } .right-rail { display: none; } }
+    @media (max-width: 780px) { .app, .app.rail-collapsed { grid-template-columns: 1fr; } nav.dock { display: none; } }
 
     /* Top Minimal Glass Bar */
     header {
@@ -73,26 +74,48 @@
     .dot.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
     .dot.live { background: var(--cyan); box-shadow: 0 0 12px var(--cyan); animation: pulse 1.2s infinite; }
 
-    /* Left Dock */
+    /* Left Conversation & Brain Sidebar */
     nav.dock {
-      border-right: 1px solid var(--border); background: rgba(6, 9, 17, 0.72); backdrop-filter: blur(18px);
-      display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px;
+      border-right: 1px solid var(--border); background: rgba(9, 12, 20, 0.90); backdrop-filter: blur(22px);
+      display: flex; flex-direction: column; padding: 12px 10px; gap: 6px; min-height: 0; overflow: hidden;
     }
+    .side-new-btn {
+      width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05); color: var(--text); font-family: var(--sans); font-size: 13px;
+      font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;
+      transition: background 0.16s, border-color 0.16s;
+    }
+    .side-new-btn:hover { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.45); }
     .dock-btn {
-      position: relative; width: 64px; padding: 7px 4px; border-radius: 13px; border: 1px solid transparent;
-      background: transparent; color: var(--muted); cursor: pointer; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 3px;
-      transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+      position: relative; width: 100%; padding: 7px 10px; border-radius: 9px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center;
+      justify-content: flex-start; gap: 9px; font-family: var(--sans);
+      transition: background 0.16s, color 0.16s;
     }
-    .dock-lbl { font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px; line-height: 1; }
-    .dock-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); transform: translateY(-1px); }
-    .dock-btn.active { background: rgba(56,189,248,0.14); color: var(--cyan); border-color: rgba(56,189,248,0.4); box-shadow: 0 0 20px rgba(56,189,248,0.15); }
+    .dock-lbl { font-size: 12.5px; font-weight: 500; line-height: 1.2; }
+    .dock-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+    .dock-btn.active { background: rgba(56,189,248,0.12); color: var(--cyan); border-color: rgba(56,189,248,0.28); }
     .dock-badge {
-      position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
-      border-radius: 999px; background: var(--cyan); color: #03050a; font-size: 10px; font-weight: 700;
+      margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px;
+      border-radius: 999px; background: rgba(255,255,255,0.1); color: var(--text); font-size: 10px; font-weight: 600;
       display: grid; place-items: center;
     }
-    .dock-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .dock-btn svg { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .side-section-lbl { font-size: 10.5px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.7px; padding: 8px 8px 3px; }
+    .side-history { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+    .side-group { font-size: 11px; color: #94a3b8; font-weight: 600; padding: 7px 8px 2px; display: flex; align-items: center; gap: 6px; }
+    .side-item {
+      width: 100%; text-align: left; border: none; background: transparent; color: #cbd5e1;
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-family: var(--sans); font-size: 12px; transition: background 0.14s, color 0.14s;
+    }
+    .side-item:hover { background: rgba(255,255,255,0.06); color: #fff; }
+    .side-item.active { background: rgba(255,255,255,0.10); color: #fff; font-weight: 500; }
+    .side-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .side-item-age { font-size: 10.5px; color: #64748b; flex-shrink: 0; }
+    .side-grid-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .side-grid-mini .dock-btn { padding: 6px 8px; gap: 6px; }
+    .side-grid-mini .dock-lbl { font-size: 11.5px; }
 
     /* Center Stage */
     .stage { position: relative; overflow: hidden; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
@@ -224,7 +247,7 @@
 </head>
 <body>
   <div class="ambient"></div>
-  <div class="app">
+  <div class="app rail-collapsed">
     <header>
       <div class="brand">
         <div class="orb"></div>
@@ -243,37 +266,48 @@
           <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;border-radius:999px;" data-tip="Para o robô em segundo plano." onclick="apiPost('/worker/stop')">Stop</button>
         </div>
         <button id="btn-toggle-chat" class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;border-color:rgba(16,185,129,0.45);color:var(--emerald);" data-tip="Abre ou fecha o chat flutuante da missão." onclick="toggleChatDrawer()">Chat</button>
-        <button id="btn-toggle-rail" class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;" data-tip="Abre ou fecha a aba lateral de Fluxo Cognitivo." onclick="toggleRightRail()">Painel ⟩</button>
+        <button id="btn-toggle-rail" class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;" data-tip="Abre ou fecha a aba lateral de Fluxo Cognitivo." onclick="toggleRightRail()">⟨ Cérebro</button>
         <button class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;border-color:rgba(56,189,248,0.4);color:var(--cyan);" data-tip="Abre um guia interativo explicando cada área do sistema." onclick="startTour()">Guia</button>
         <a class="chip" href="/docs" target="_blank" data-tip="Documentação Swagger completa da API REST.">API</a>
       </div>
     </header>
 
     <nav class="dock">
-      <button class="dock-btn active" aria-label="Rede Neural" data-view="canvas" data-tip="Constelação 2026: arraste, dê zoom com o scroll e clique nos 12 squads." onclick="switchView('canvas', this)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/><path d="M10.2 10.2 6.5 6.5M13.8 10.2 17.5 6.5M10.2 13.8 6.5 17.5M13.8 13.8 17.5 17.5"/></svg><span class="dock-lbl">Rede</span>
+      <button class="side-new-btn" onclick="switchView('canvas', document.querySelector('.dock-btn[data-view=canvas]')); startNewMissionChat();" data-tip="Inicia uma nova conversa/missão mantendo o cérebro neural atrás.">
+        <span>+</span><span>Nova Conversa</span>
+      </button>
+      <button class="dock-btn active" aria-label="Rede Neural" data-view="canvas" data-tip="Ver a constelação Bio-Neural completa." onclick="switchView('canvas', this); closeModal();">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/><path d="M10.2 10.2 6.5 6.5M13.8 10.2 17.5 6.5M10.2 13.8 6.5 17.5M13.8 13.8 17.5 17.5"/></svg><span class="dock-lbl">Cérebro Neural</span>
       </button>
       <button class="dock-btn" data-view="queue" data-tip="Missões na fila ou aguardando sua aprovação humana." onclick="switchView('queue', this)">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="dock-lbl">Automações &amp; Fila</span>
         <span class="dock-badge mono" id="cnt-active">0</span>
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="dock-lbl">Fila</span>
-      </button>
-      <button class="dock-btn" data-view="done" data-tip="Missões Concluídas: filtre, abra e copie qualquer resultado em 1 clique." onclick="switchView('done', this)">
-        <span class="dock-badge mono" style="background:var(--emerald);" id="cnt-done">0</span>
-        <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span class="dock-lbl">Feitas</span>
-      </button>
-      <button class="dock-btn" data-view="deliverables" data-tip="Entregáveis salvos como arquivos reais (.md e .html) em deliverables/." onclick="switchView('deliverables', this)">
-        <span class="dock-badge mono" style="background:var(--amber);" id="cnt-deliv">0</span>
-        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span class="dock-lbl">Arquivos</span>
-      </button>
-      <button class="dock-btn" data-view="rag" data-tip="RAG & Ciência: busque nos 279+ artigos ou colete novos no arXiv/OpenAlex." onclick="switchView('rag', this)">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="dock-lbl">RAG</span>
       </button>
       <button class="dock-btn" data-view="squads" data-tip="Inspecione os 12 Squads especializados, líderes e ferramentas." onclick="switchView('squads', this)">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="dock-lbl">Squads</span>
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="dock-lbl">Squads &amp; Plugins</span>
       </button>
-      <button class="dock-btn" data-view="antigravity" data-tip="Antigravity Hub: projetos, skills (Xquads) e MCPs integrados." onclick="switchView('antigravity', this)">
-        <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span class="dock-lbl">Antigravity</span>
-      </button>
+
+      <div class="side-section-lbl">Conversas por Squad</div>
+      <div id="sidebar-missions" class="side-history">
+        <div style="padding:8px;font-size:11.5px;color:var(--muted);">Carregando missões...</div>
+      </div>
+
+      <div class="side-grid-mini">
+        <button class="dock-btn" data-view="done" data-tip="Todas as missões concluídas." onclick="switchView('done', this)">
+          <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span class="dock-lbl">Feitas</span>
+          <span class="dock-badge mono" style="background:rgba(16,185,129,0.22);color:var(--emerald);" id="cnt-done">0</span>
+        </button>
+        <button class="dock-btn" data-view="deliverables" data-tip="Entregáveis salvos em deliverables/." onclick="switchView('deliverables', this)">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span class="dock-lbl">Arquivos</span>
+          <span class="dock-badge mono" style="background:rgba(245,158,11,0.22);color:var(--amber);" id="cnt-deliv">0</span>
+        </button>
+        <button class="dock-btn" data-view="rag" data-tip="RAG & Ciência." onclick="switchView('rag', this)">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="dock-lbl">RAG</span>
+        </button>
+        <button class="dock-btn" data-view="antigravity" data-tip="Antigravity Hub." onclick="switchView('antigravity', this)">
+          <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span class="dock-lbl">Hub</span>
+        </button>
+      </div>
     </nav>
 
     <main class="stage">
@@ -393,7 +427,7 @@
 
       <!-- FLOATING 2026 OMNIBAR + TRANSLUCENT INLINE CHAT -->
       <div class="omnibar-wrap">
-        <div id="mission-modal" style="display:none;max-width:860px;margin:0 auto 8px;background:rgba(6,10,20,0.58);backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,0.38);border-radius:16px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.55);">
+        <div id="mission-modal" style="display:none;max-width:820px;margin:0 auto 10px;background:rgba(7,11,20,0.58);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.12);border-radius:18px;padding:14px 16px;box-shadow:0 20px 55px rgba(0,0,0,0.55);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="dot live"></span>
@@ -485,7 +519,7 @@
     <div style="display:flex;justify-content:space-between;"><button class="btn btn-ghost" onclick="endTour()">Fechar</button><div style="display:flex;gap:6px;"><button class="btn btn-ghost" onclick="prevTour()">Anterior</button><button class="btn btn-primary" onclick="nextTour()">Próximo</button></div></div>
   </div>
   <script>
-    let SQUADS = [], MISSIONS = [], SELECTED_SQUAD = null, ACTIVE_MIND = null, EVENTS = [], CURRENT_MODAL_TEXT = "", CURRENT_CHAT_MISSION_ID = null;
+    let SQUADS = [], MISSIONS = [], SELECTED_SQUAD = null, ACTIVE_MIND = null, EVENTS = [], CURRENT_MODAL_TEXT = "", CURRENT_CHAT_MISSION_ID = null; renderSidebarMissions();
     const SHORT_NAMES = {
       ai_llm: "01 LLMs", apis_prompting: "02 Prompt", mcp: "03 MCP", agents: "04 Agentes",
       ux_ui: "05 UX/UI", devops_aiops: "06 DevOps", project_management: "07 Gestão",
@@ -998,6 +1032,42 @@
       }
     });
 
+    function fmtRelAge(iso) {
+      if (!iso) return "";
+      const sec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+      if (Number.isNaN(sec)) return "";
+      if (sec < 90) return "agora";
+      if (sec < 3600) return Math.floor(sec / 60) + "m";
+      if (sec < 86400) return Math.floor(sec / 3600) + "h";
+      return Math.floor(sec / 86400) + "d";
+    }
+
+    function renderSidebarMissions() {
+      const box = document.getElementById("sidebar-missions");
+      if (!box) return;
+      const list = [...(MISSIONS || [])].slice(0, 36);
+      if (!list.length) {
+        box.innerHTML = `<div style="padding:8px;font-size:11.5px;color:var(--muted);">Nenhuma conversa ainda.</div>`;
+        return;
+      }
+      const groups = new Map();
+      list.forEach(m => {
+        const key = m.squad_id || "geral";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(m);
+      });
+      let html = "";
+      for (const [sq, items] of groups.entries()) {
+        html += `<div class="side-group"><span>▸</span><span>${esc(SHORT_NAMES[sq] || sq)}</span></div>`;
+        html += items.slice(0, 5).map(m => {
+          const act = CURRENT_CHAT_MISSION_ID === m.id ? " active" : "";
+          const age = fmtRelAge(m.updated_at || m.created_at);
+          return `<button class="side-item${act}" onclick="openMissionInChat(${m.id})" title="${esc(m.objective)}"><span class="side-item-title">${esc(m.objective)}</span><span class="side-item-age mono">${age}</span></button>`;
+        }).join("");
+      }
+      box.innerHTML = html;
+    }
+
     function fmtLocalTime(iso) {
       if (!iso) return "";
       const d = new Date(iso);
@@ -1021,7 +1091,7 @@
       if (!appEl) return;
       appEl.classList.toggle("rail-collapsed");
       const closed = appEl.classList.contains("rail-collapsed");
-      if (btn) btn.textContent = closed ? "⟨ Painel" : "Painel ⟩";
+      if (btn) btn.textContent = closed ? "⟨ Cérebro" : "Cérebro ⟩";
       setTimeout(() => { if (typeof buildConstellation === "function" && SQUADS.length) buildConstellation(); }, 220);
     }
     async function toggleChatDrawer() {
@@ -1056,7 +1126,7 @@
       } else if (mode === "expand") {
         body.style.display = "block";
         CHAT_SIZE = CHAT_SIZE === "expand" ? "normal" : "expand";
-        if (thr) thr.style.maxHeight = CHAT_SIZE === "expand" ? "62vh" : "36vh";
+        if (thr) thr.style.maxHeight = CHAT_SIZE === "expand" ? "66vh" : "52vh";
       }
     }
     function startNewMissionChat() {
@@ -1150,7 +1220,7 @@
       await openMissionModal(id, false);
     }
     async function openMissionModal(id, streamingNow = false) {
-      CURRENT_CHAT_MISSION_ID = id;
+      CURRENT_CHAT_MISSION_ID = id; renderSidebarMissions();
       const d = await apiGet(`/missions/${id}`), m = d.mission;
       CURRENT_MODAL_TEXT = m.result || "";
       document.getElementById("modal-title").textContent = `Missão #${m.id} • ${m.squad_id} (${m.status})`;
@@ -1160,15 +1230,15 @@
       const errBanner = m.error ? `<div class="glass-card" style="margin-bottom:8px;padding:8px 10px;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.08);font-size:12px;"><b style="color:var(--amber);">Fallback:</b> ${esc(m.error)}</div>` : "";
       const steps = d.steps || [];
       let bubbles = `
-        <div style="align-self:flex-end;max-width:86%;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.38);border-radius:12px;padding:9px 12px;font-size:12.5px;">
+        <div style="align-self:flex-end;max-width:86%;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:10px 15px;font-size:13.5px;">
           <div class="mono" style="font-size:9.5px;color:var(--cyan);margin-bottom:3px;">VOCÊ</div>
           <div style="white-space:pre-wrap;">${esc(m.objective)}</div>
         </div>`;
       if (steps.length) {
         bubbles += steps.map(st => {
           const isUser = st.role === "user";
-          const bg = isUser ? "rgba(56,189,248,0.16)" : "rgba(10,16,32,0.72)";
-          const br = isUser ? "rgba(56,189,248,0.38)" : "rgba(16,185,129,0.28)";
+          const bg = isUser ? "rgba(255,255,255,0.08)" : "rgba(9,13,24,0.52)";
+          const br = isUser ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.08)";
           const align = isUser ? "flex-end" : "flex-start";
           const tagCol = isUser ? "var(--cyan)" : "var(--emerald)";
           return `<div style="align-self:${align};max-width:92%;background:${bg};border:1px solid ${br};border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.5;">
@@ -1179,7 +1249,7 @@
       } else if (m.result) {
         bubbles += `<div style="align-self:flex-start;max-width:92%;background:rgba(10,16,32,0.72);border:1px solid rgba(16,185,129,0.28);border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;">${esc(m.result)}</div>`;
       }
-      const maxH = CHAT_SIZE === "expand" ? "62vh" : "36vh";
+      const maxH = CHAT_SIZE === "expand" ? "66vh" : "52vh";
       document.getElementById("modal-body").style.display = CHAT_SIZE === "min" ? "none" : "block";
       document.getElementById("modal-body").innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
@@ -1293,6 +1363,7 @@
           <div style="display:flex;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()"><button class="btn btn-primary" style="padding:5px 11px;" onclick="openMissionInChat(${m.id})">Abrir no Chat</button>${m.deliverable_path ? `<a class="btn btn-ok" style="padding:5px 11px;" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : ""}<button class="btn btn-ghost" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/review')">Revisar</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(56,189,248,0.45);" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(167,139,250,0.45);" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button></div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão concluída encontrada.</div>`;
       };
       window.renderDoneMissions();
+      renderSidebarMissions();
 
       document.getElementById("res-progress-label").textContent = `${cov.total_sources} fontes (${cov.total_validated} validadas)`;
       document.getElementById("coverage-list").innerHTML = cov.domains.map(d => `<div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;"><span style="font-size:13px;">${esc(d.name)}</span><span class="mono badge ${d.sources_count >= d.target ? "b-ok" : "b-info"}">${d.sources_count} / ${d.target}</span></div>`).join("");
