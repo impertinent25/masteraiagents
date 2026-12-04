@@ -19,6 +19,7 @@ from .db import (
     init_db,
     get_session,
     Mission,
+    MissionStep,
     DONE_STATUSES,
     AuditEvent,
     record_event,
@@ -231,6 +232,24 @@ def mission_detail(mission_id: int, session: Session = Depends(get_session)):
     events = session.exec(select(AuditEvent).where(AuditEvent.mission_id == mission_id)).all()
     steps = list_mission_steps(session, mission_id)
     return {"mission": mission, "steps": steps, "audit": events}
+
+
+@app.delete("/missions/{mission_id}", tags=["Squads & Missões"], summary="Apaga uma missão e suas etapas")
+def delete_mission(mission_id: int, session: Session = Depends(get_session)):
+    mission = get_mission(session, mission_id)
+    if not mission:
+        raise HTTPException(404, "Missão não encontrada")
+    for st in session.exec(select(MissionStep).where(MissionStep.mission_id == mission_id)).all():
+        session.delete(st)
+    for ev in session.exec(select(AuditEvent).where(AuditEvent.mission_id == mission_id)).all():
+        session.delete(ev)
+    for child in session.exec(select(Mission).where(Mission.depends_on_id == mission_id)).all():
+        child.depends_on_id = None
+        session.add(child)
+    session.delete(mission)
+    session.commit()
+    bus.publish("mission_deleted", "orchestrator", mission.squad_id, f"Missão #{mission_id} removida.", mission_id=mission_id, stage="idle")
+    return {"deleted": True, "id": mission_id}
 
 
 @app.post("/missions/{mission_id}/run", tags=["Squads & Missões"], summary="Executa uma missão usando o orquestrador")
