@@ -84,7 +84,7 @@ Use os grupos abaixo para criar missões, disparar execuções nos **12 squads**
 app = FastAPI(
     title="MASTER AI — API & Orquestrador",
     description=API_DESCRIPTION,
-    version="1.2.0",
+    version="2.0.0",
     openapi_tags=OPENAPI_TAGS,
     docs_url=None,
     lifespan=lifespan,
@@ -175,7 +175,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "1.2.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "2.0.0"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")

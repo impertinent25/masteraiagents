@@ -227,7 +227,7 @@
       <div class="brand">
         <div class="orb"></div>
         <span class="brand-title">MASTER AI</span>
-        <span class="brand-ver mono">v2.1</span>
+        <span class="brand-ver mono">v2.0</span>
         <span style="font-size:12px;color:var(--muted);">Segundo Cérebro &amp; Simbiose Neural</span>
       </div>
       <div class="top-pills">
@@ -283,15 +283,20 @@
           <button class="btn btn-ghost" style="pointer-events:auto;padding:5px 11px;font-size:11.5px;border-radius:999px;" onclick="resetView()">Centralizar</button>
         </div>
         <canvas id="symbiosis-canvas"></canvas>
-        <div id="fui-console" style="position:absolute;bottom:14px;left:14px;width:235px;padding:10px 12px;border-radius:12px;background:rgba(4,8,18,0.78);backdrop-filter:blur(14px);border:1px solid rgba(56,189,248,0.28);pointer-events:none;font-family:var(--mono);font-size:10px;color:#9fb0c9;box-shadow:0 0 24px rgba(56,189,248,0.10);">
+        <div id="fui-console" style="position:absolute;bottom:14px;left:14px;width:258px;padding:10px 12px;border-radius:12px;background:rgba(4,8,18,0.82);backdrop-filter:blur(14px);border:1px solid rgba(56,189,248,0.32);pointer-events:none;font-family:var(--mono);font-size:10px;color:#9fb0c9;box-shadow:0 0 26px rgba(56,189,248,0.12);">
           <div style="display:flex;justify-content:space-between;align-items:center;color:var(--cyan);font-weight:700;margin-bottom:6px;letter-spacing:0.6px;">
-            <span>SYS.TELEMETRY // FUI</span><span style="color:var(--emerald);">● SYNC</span>
+            <span>MASTER AI v2.0 // HUD</span><span style="color:var(--emerald);">● BIO-SYNC</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-bottom:6px;">
-            <div>CORES: <b style="color:#f8fafc;">12+2</b></div>
+            <div>SQUADS: <b style="color:#f8fafc;">12</b></div>
+            <div>SUBAGENTES: <b id="fui-sub" style="color:var(--emerald);">183</b></div>
             <div>RAG: <b id="fui-rag" style="color:var(--violet);">--</b></div>
+            <div>APREND.: <b id="fui-ins" style="color:var(--amber);">--</b></div>
             <div>RAM: <b id="fui-ram" style="color:var(--cyan);">--</b></div>
             <div>CPU: <b id="fui-cpu" style="color:var(--amber);">--</b></div>
+          </div>
+          <div style="font-size:9.5px;color:#cbd5e1;border-top:1px solid rgba(255,255,255,0.08);padding-top:5px;margin-bottom:5px;">
+            MODELO: <b id="fui-model" style="color:var(--cyan);">qwen2.5:7b</b>
           </div>
           <div style="height:22px;display:flex;align-items:flex-end;gap:3px;border-top:1px solid rgba(255,255,255,0.08);padding-top:6px;" id="fui-bars">
             <span style="flex:1;height:45%;background:var(--cyan);opacity:0.75;border-radius:2px;"></span>
@@ -393,7 +398,7 @@
           <div class="omni-controls">
             <div class="omni-selects">
               <select id="m-squad" class="mini-sel" data-tip="Roteamento automático ou escolha manual de squad."><option value="">Auto Squad</option></select>
-              <select id="m-ollama-model" class="mini-sel" data-tip="Modelo local do Ollama (RX 580 8GB)."></select>
+              <select id="m-ollama-model" class="mini-sel" onchange="updatePipelineBadge()" data-tip="Modelo local do Ollama (RX 580 8GB)."></select>
               <select id="m-provider" class="mini-sel" data-tip="Escolha qual IA executa a missão.">
                 <option value="">Ollama (qwen2.5:7b)</option>
                 <option value="openai">OpenAI (.env)</option>
@@ -419,7 +424,7 @@
                 <input id="req-rev" type="checkbox" style="margin:0;" /> Revisão
               </label>
               <label style="font-size:11.5px;color:var(--cyan);display:inline-flex;align-items:center;gap:4px;cursor:pointer;" data-tip="Divide automaticamente em 3 etapas dependentes (Diagnóstico → Arquitetura → Validação) para máxima qualidade em modelos 7B.">
-                <input id="chain-3x" type="checkbox" checked style="margin:0;" /> Cadeia 3x
+                <input id="chain-3x" type="checkbox" checked onchange="updatePipelineBadge()" style="margin:0;" /> Cadeia 3x
               </label>
             </div>
             <div style="display:flex;gap:6px;">
@@ -488,12 +493,17 @@
     }
 
     function updatePipelineBadge() {
-      const val = document.getElementById("m-executor").value;
+      const val = document.getElementById("m-executor")?.value || "master_ai";
+      const mod = document.getElementById("m-ollama-model")?.value || "qwen2.5:7b";
+      const ch = document.getElementById("chain-3x")?.checked;
       const el = document.getElementById("pipeline-badge");
+      const fm = document.getElementById("fui-model");
+      if (fm) fm.textContent = mod;
       if (!el) return;
-      if (val === "antigravity") el.textContent = "Fluxo: 1º Squads MASTER AI → 2º Antigravity";
-      else if (val === "claude") el.textContent = "Fluxo: 1º Squads MASTER AI → 2º Claude";
-      else el.textContent = "Fluxo: 1º Squads MASTER AI";
+      const prefix = ch ? "Cadeia 3x" : "Direto";
+      if (val === "antigravity") el.textContent = `Fluxo: ${prefix} (${mod}) → Antigravity`;
+      else if (val === "claude") el.textContent = `Fluxo: ${prefix} (${mod}) → Claude`;
+      else el.textContent = `Fluxo: ${prefix} (${mod}) • 12 Squads`;
     }
     function renderAgSkills() {
       const q = (document.getElementById("ag-skill-filter")?.value || "").trim().toLowerCase();
@@ -1059,10 +1069,19 @@
     }
 
     async function refreshAll() {
-      const [sys, rep, missions, squads, cov, delivs] = await Promise.all([
+      const [sys, rep, missions, squads, cov, delivs, subData, learnData] = await Promise.all([
         apiGet("/system/resources"), apiGet("/reports/summary"), apiGet("/missions"),
         apiGet("/squads"), apiGet("/research/coverage"), apiGet("/deliverables"),
+        apiGet("/subagents").catch(() => ({ total_subagents: 183, subagents: [] })),
+        apiGet("/learning/summary?limit=1").catch(() => ({ total_insights: 0 })),
       ]);
+      if (document.getElementById("fui-sub")) document.getElementById("fui-sub").textContent = subData.total_subagents ?? 183;
+      if (document.getElementById("fui-ins")) document.getElementById("fui-ins").textContent = learnData.total_insights ?? 0;
+      const subBySquad = {};
+      (subData.subagents || []).forEach(g => {
+        subBySquad[g.parent_squad_id] = subBySquad[g.parent_squad_id] || [];
+        subBySquad[g.parent_squad_id].push(`${g.id} (${g.agents_count})`);
+      });
       const firstLoad = SQUADS.length === 0;
       SQUADS = squads; MISSIONS = missions;
       if (firstLoad) buildConstellation();
@@ -1075,14 +1094,20 @@
       document.getElementById("ollama-dot").className = "dot " + (sys.ollama.online ? "ok" : "warn");
       document.getElementById("top-ollama").textContent = sys.ollama.online ? (sys.ollama.models[0] || "Ollama") : "Simulação";
       const olSel = document.getElementById("m-ollama-model");
+      const roleMap = {
+        "qwen2.5:7b": "Geral Rápido",
+        "qwen2.5-coder:7b": "Código & Scripts",
+        "deepseek-r1:8b": "Raciocínio Profundo"
+      };
       if (olSel && sys.ollama.online && Array.isArray(sys.ollama.models)) {
         const cur = olSel.value;
         const key = sys.ollama.models.join(",");
         if (olSel.dataset.key !== key) {
           olSel.dataset.key = key;
-          olSel.innerHTML = sys.ollama.models.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+          olSel.innerHTML = sys.ollama.models.map(m => `<option value="${esc(m)}">${esc(m)}${roleMap[m] ? " • " + roleMap[m] : ""}</option>`).join("");
           if (cur && sys.ollama.models.includes(cur)) olSel.value = cur;
         }
+        updatePipelineBadge();
       }
       document.getElementById("top-worker").textContent = sys.worker.running ? `ON (${sys.worker.ticks_count})` : "OFF";
 
@@ -1129,7 +1154,7 @@
           });
         }).catch(() => {});
       }
-      document.getElementById("squads-list").innerHTML = squads.map(s => `<div class="glass-card" style="${SELECTED_SQUAD === s.id ? "border-color:var(--amber);" : ""}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${esc(s.name)}</b><span class="badge b-info mono">${esc(s.id)}</span></div><div style="font-size:12px;color:var(--cyan);margin-top:6px;">${esc(s.leader)}</div><p style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${esc(s.mission)}</p><div class="mono" style="font-size:11px;color:var(--muted);">Revisor: ${esc(s.review_squad_id)}</div></div>`).join("");
+      document.getElementById("squads-list").innerHTML = squads.map(s => `<div class="glass-card" style="${SELECTED_SQUAD === s.id ? "border-color:var(--amber);" : ""}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${esc(s.name)}</b><span class="badge b-info mono">${esc(s.id)}</span></div><div style="font-size:12px;color:var(--cyan);margin-top:6px;">${esc(s.leader)}</div><p style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${esc(s.mission)}</p><div class="mono" style="font-size:11px;color:var(--muted);">Revisor: ${esc(s.review_squad_id)}</div>${subBySquad[s.id] ? `<div class="mono" style="font-size:10.5px;color:var(--emerald);margin-top:5px;">Subagentes: ${esc(subBySquad[s.id].join(", "))}</div>` : ""}</div>`).join("");
       loadAntigravity();
       document.getElementById("deliv-count").textContent = `${delivs.count} arquivo(s)`;
       document.getElementById("deliverables-list").innerHTML = delivs.deliverables.length ? delivs.deliverables.map(df => `<div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;"><div><b class="mono" style="font-size:12.5px;">${esc(df.filename)}</b><div class="mono" style="font-size:11px;color:var(--muted);margin-top:3px;">${df.size_bytes} bytes</div></div><a class="btn btn-primary" style="padding:5px 11px;" href="${df.url}" target="_blank">Abrir</a></div>`).join("") : `<div style="color:var(--muted);">Nenhum entregável ainda.</div>`;
