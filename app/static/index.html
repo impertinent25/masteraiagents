@@ -191,7 +191,7 @@
     <div class="brand">
       <div class="orb"></div>
       <div>
-        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.8.0</span></h1>
+        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.9.0</span></h1>
         <div class="sub">Neural Symbiosis Command Center — 12 Squads + Orquestrador Local</div>
       </div>
     </div>
@@ -243,10 +243,11 @@
     <!-- OPERATIONAL WORKSPACE -->
     <section class="card">
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('missions', this)">Missões & Fila</button>
-        <button class="tab" onclick="switchTab('rag', this)">RAG & Pesquisa Científica (Meta 120+)</button>
-        <button class="tab" onclick="switchTab('deliverables', this)">Entregáveis (Arquivos)</button>
-        <button class="tab" onclick="switchTab('squads', this)">Inspetor de Squads</button>
+        <button class="tab active" onclick="switchTab('missions', this)">Nova Missão &amp; Fila <span class="badge b-warn mono" id="cnt-active">0</span></button>
+        <button class="tab" onclick="switchTab('done', this)">Missões Concluídas <span class="badge b-ok mono" id="cnt-done">0</span></button>
+        <button class="tab" onclick="switchTab('deliverables', this)">Entregáveis <span class="badge b-info mono" id="cnt-deliv">0</span></button>
+        <button class="tab" onclick="switchTab('rag', this)">RAG &amp; Pesquisa</button>
+        <button class="tab" onclick="switchTab('squads', this)">12 Squads</button>
       </div>
 
       <!-- TAB 1: MISSIONS -->
@@ -285,12 +286,21 @@
 
           <div>
             <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-              <h3 style="margin:0;font-size:14px;">Missões & Resultados</h3>
+              <h3 style="margin:0;font-size:14px;">Fila Ativa / Aguardando</h3>
               <span class="muted mono" id="missions-meta">--</span>
             </div>
             <div id="missions-list" class="scroll-list"></div>
           </div>
         </div>
+      </div>
+
+      <!-- TAB: MISSÕES CONCLUÍDAS -->
+      <div id="tab-done" class="panel">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <input id="done-filter" oninput="renderDoneMissions()" placeholder="Filtrar concluídas por palavra-chave ou squad..." style="flex:1;margin-bottom:0;" />
+          <span class="muted mono" id="done-meta">0 concluídas</span>
+        </div>
+        <div id="done-list" class="scroll-list"></div>
       </div>
 
       <!-- TAB 2: RAG & RESEARCH -->
@@ -585,25 +595,54 @@
       document.getElementById("top-ollama").textContent = sys.ollama.online ? (sys.ollama.models[0] || "Ollama ON") : "Simulação";
       document.getElementById("top-worker").textContent = sys.worker.running ? `ON (${sys.worker.ticks_count})` : "OFF";
 
-      document.getElementById("missions-meta").textContent = `Total: ${rep.missions_total} | Auditoria: ${rep.audit_events_total}`;
-      document.getElementById("missions-list").innerHTML = missions.slice(0, 20).map(m => `
-        <div class="item-card">
-          <div class="row" style="justify-content:space-between;">
-            <b class="mono">#${m.id} [${m.squad_id}] • ${m.priority}</b>
-            <span class="badge ${badgeClass(m.status)}">${m.status}</span>
+      const isDone = (m) => m.status === "completed" || m.status === "completed_simulated";
+      const activeMissions = missions.filter(m => !isDone(m));
+      const doneMissions = missions.filter(isDone);
+      document.getElementById("cnt-active").textContent = activeMissions.length;
+      document.getElementById("cnt-done").textContent = doneMissions.length;
+      document.getElementById("cnt-deliv").textContent = delivs.count;
+
+      document.getElementById("missions-meta").textContent = `Ativas: ${activeMissions.length} | Auditoria: ${rep.audit_events_total}`;
+      document.getElementById("missions-list").innerHTML = activeMissions.length
+        ? activeMissions.slice(0, 20).map(m => `
+          <div class="item-card">
+            <div class="row" style="justify-content:space-between;">
+              <b class="mono">#${m.id} [${m.squad_id}] • ${m.priority}</b>
+              <span class="badge ${badgeClass(m.status)}">${m.status}</span>
+            </div>
+            <div style="margin-top:5px;">${esc(m.objective)}</div>
+            <div class="row" style="margin-top:8px;">
+              <button class="sec" onclick="apiPost('/missions/${m.id}/run')">Executar</button>
+              <button class="sec" onclick="openMissionModal(${m.id})">Detalhes</button>
+              ${m.status === "awaiting_approval" ? `<button class="okbtn" onclick="apiPost('/missions/${m.id}/approve', {note:'Aprovado no painel'})">Aprovar</button>` : ""}
+            </div>
           </div>
-          <div style="margin-top:5px;">${m.objective}</div>
-          ${m.review_status ? `<div class="muted mono" style="margin-top:4px;">Revisão (${m.reviewer_squad_id}): ${m.review_status}</div>` : ""}
-          ${m.result ? `<pre>${esc(m.result)}</pre>` : ""}
-          <div class="row" style="margin-top:8px;">
-            <button class="sec" onclick="apiPost('/missions/${m.id}/run')">Executar</button>
-            <button class="sec" onclick="openMissionModal(${m.id})">Ver Entrega</button>
-            ${m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">${m.deliverable_path}</a>` : ""}
-            ${m.status === "awaiting_approval" ? `<button class="okbtn" onclick="apiPost('/missions/${m.id}/approve', {note:'Aprovado no painel'})">Aprovar</button>` : ""}
-            ${(m.status === "completed" || m.status === "completed_simulated") ? `<button class="sec" onclick="apiPost('/missions/${m.id}/review')">Revisar</button>` : ""}
-          </div>
-        </div>
-      `).join("");
+        `).join("")
+        : `<div class="muted">Nenhuma missão pendente na fila. Todas concluídas!</div>`;
+
+      window.renderDoneMissions = function() {
+        const q = (document.getElementById("done-filter")?.value || "").toLowerCase().trim();
+        const list = doneMissions.filter(m => !q || m.objective.toLowerCase().includes(q) || m.squad_id.toLowerCase().includes(q));
+        document.getElementById("done-meta").textContent = `${list.length} concluída(s)`;
+        document.getElementById("done-list").innerHTML = list.length
+          ? list.map(m => `
+            <div class="item-card">
+              <div class="row" style="justify-content:space-between;">
+                <b class="mono">#${m.id} [${m.squad_id}]</b>
+                <span class="badge ${badgeClass(m.status)}">${m.status}</span>
+              </div>
+              <div style="margin-top:5px;font-weight:500;">${esc(m.objective)}</div>
+              ${m.review_status ? `<div class="muted mono" style="margin-top:4px;">Revisão (${m.reviewer_squad_id}): ${m.review_status}</div>` : ""}
+              <div class="row" style="margin-top:8px;">
+                <button onclick="openMissionModal(${m.id})">Ver Entrega Completa</button>
+                ${m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>` : ""}
+                <button class="sec" onclick="apiPost('/missions/${m.id}/review')">Revisar</button>
+              </div>
+            </div>
+          `).join("")
+          : `<div class="muted">Nenhuma missão concluída encontrada.</div>`;
+      };
+      window.renderDoneMissions();
 
       const pct = Math.min(100, Math.round((cov.total_sources / cov.target_total) * 100));
       document.getElementById("res-progress-label").textContent = `${cov.total_sources} / ${cov.target_total} (${pct}%)`;
