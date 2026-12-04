@@ -9,6 +9,7 @@ from .orchestrator import DELIVERABLES_DIR
 from .events import bus
 from .llm import configured_providers
 from .antigravity_bridge import get_antigravity_status, dispatch_mission_handoff
+from .learning_engine import LearnedInsight, distill_all_articles, learn_from_mission
 from .mcp_server import handle_jsonrpc
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -719,6 +720,14 @@ def complete_handoff(mission_id: int, payload: HandoffCompleteRequest, session: 
     record_step(session, mission.id, role=payload.executor, title=f"Execução concluída ({payload.executor})", output=payload.summary, status="completed")
     session.add(EpisodicMemory(mission_id=mission.id, squad_id=mission.squad_id, summary=payload.summary[:400], outcome_status="completed"))
     session.commit()
+    learn_from_mission(
+        session=session,
+        mission_id=mission.id,
+        squad_id=mission.squad_id,
+        objective=mission.objective,
+        result_text=payload.summary,
+        origin="handoff_completion",
+    )
     record_event(session, "handoff_completed", f"executor={payload.executor}", mission.id)
     bus.publish("mind_completed", payload.executor, "orchestrator", f"Handoff #{mission.id} concluído por {payload.executor}", mission_id=mission.id, stage="completed")
     return {"ok": True, "mission_id": mission.id, "status": mission.status, "executor": payload.executor}
@@ -760,3 +769,17 @@ def validate_research_batch(session: Session = Depends(get_session)):
     if validated_count:
         record_event(session, "research_batch_validated", f"validated={validated_count}")
     return {"ok": True, "newly_validated": validated_count}
+
+
+@app.post("/learning/consolidate", tags=["RAG, Memória & Pesquisa"], summary="Consolida todos os artigos em base de aprendizados e dossiês no Obsidian")
+def consolidate_learning(sync_obsidian: bool = True, session: Session = Depends(get_session)):
+    res = distill_all_articles(session, sync_obsidian=sync_obsidian)
+    record_event(session, "learning_consolidated", f"insights={res['insights_created']}; obsidian={res['obsidian_dossiers_updated']}")
+    return res
+
+
+@app.get("/learning/summary", tags=["RAG, Memória & Pesquisa"], summary="Lista aprendizados consolidados e técnicas aprendidas com o uso")
+def learning_summary(limit: int = 20, session: Session = Depends(get_session)):
+    rows = list(session.exec(select(LearnedInsight).order_by(LearnedInsight.id.desc()).limit(max(1, min(limit, 100)))).all())
+    total = len(session.exec(select(LearnedInsight)).all())
+    return {"total_insights": total, "recent": rows}

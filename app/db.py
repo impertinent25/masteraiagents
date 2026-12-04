@@ -92,6 +92,7 @@ def _migrate_sqlite_mission_columns():
 
 def init_db():
     from . import memory as _memory  # noqa: F401
+    from . import learning_engine as _learning  # noqa: F401
     SQLModel.metadata.create_all(engine)
     _migrate_sqlite_mission_columns()
     _memory.init_memory_fts(engine)

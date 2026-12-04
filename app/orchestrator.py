@@ -10,6 +10,7 @@ from .db import Mission, DONE_STATUSES, record_event, record_step
 from .memory import EpisodicMemory, build_rag_context
 from .events import bus
 from .second_brain import search_second_brain, log_mission_to_second_brain
+from .learning_engine import learn_from_mission
 from .antigravity_bridge import build_antigravity_context, dispatch_mission_handoff
 
 SYSTEM_PROMPT = (
@@ -189,6 +190,14 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
                 status="completed",
             )
         if mission.status == "completed" and mission.mode != "simulation":
+            learn_from_mission(
+                session=session,
+                mission_id=mission.id,
+                squad_id=squad.id,
+                objective=mission.objective,
+                result_text=mission.result or "",
+                origin="mission_execution",
+            )
             log_mission_to_second_brain(
                 title=f"Missão #{mission.id}: {mission.objective}",
                 squad_id=squad.id,
