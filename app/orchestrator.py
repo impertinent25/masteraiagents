@@ -1,4 +1,6 @@
 import asyncio
+import re
+from pathlib import Path
 from datetime import datetime, timezone
 from sqlmodel import Session
 from .llm import generate, LocalModelError
@@ -15,6 +17,30 @@ SYSTEM_PROMPT = (
 )
 
 _llm_lock = asyncio.Lock()
+
+DELIVERABLES_DIR = Path(__file__).resolve().parent.parent / "deliverables"
+
+
+def _save_deliverable(mission: Mission, squad) -> str:
+    DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
+    content = mission.result or ""
+    html_match = re.search(r"```html\s*(<!DOCTYPE html>[\s\S]*?</html>)\s*```", content, re.IGNORECASE)
+    if html_match:
+        filename = f"mission_{mission.id}_{squad.id}.html"
+        (DELIVERABLES_DIR / filename).write_text(html_match.group(1), encoding="utf-8")
+        return f"deliverables/{filename}"
+    filename = f"mission_{mission.id}_{squad.id}.md"
+    md = (
+        f"# Entrega — Missão #{mission.id}\n\n"
+        f"- **Squad:** {squad.name} (`{squad.id}`)\n"
+        f"- **Líder:** {squad.leader}\n"
+        f"- **Status:** `{mission.status}` (`{mission.mode}`)\n"
+        f"- **Objetivo:** {mission.objective}\n\n"
+        f"---\n\n{content}\n"
+    )
+    (DELIVERABLES_DIR / filename).write_text(md, encoding="utf-8")
+    return f"deliverables/{filename}"
+
 
 
 async def run_mission(
@@ -116,8 +142,10 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     mission.mode = outcome.get("mode")
     mission.error = outcome.get("error")
     mission.result = outcome["result"]
-    if mission.status in DONE_STATUSES and mission.reviewer_squad_id:
-        mission.review_status = "pending"
+    if mission.status in DONE_STATUSES:
+        mission.deliverable_path = _save_deliverable(mission, squad)
+        if mission.reviewer_squad_id:
+            mission.review_status = "pending"
     mission.updated_at = datetime.now(timezone.utc)
     session.add(mission)
     session.commit()

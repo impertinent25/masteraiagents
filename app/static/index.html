@@ -185,7 +185,7 @@
     <div class="brand">
       <div class="orb"></div>
       <div>
-        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.7.0</span></h1>
+        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.8.0</span></h1>
         <div class="sub">Neural Symbiosis Command Center — 12 Squads + Orquestrador Local</div>
       </div>
     </div>
@@ -239,6 +239,7 @@
       <div class="tabs">
         <button class="tab active" onclick="switchTab('missions', this)">Missões & Fila</button>
         <button class="tab" onclick="switchTab('rag', this)">RAG & Pesquisa Científica (Meta 120+)</button>
+        <button class="tab" onclick="switchTab('deliverables', this)">Entregáveis (Arquivos)</button>
         <button class="tab" onclick="switchTab('squads', this)">Inspetor de Squads</button>
       </div>
 
@@ -272,7 +273,7 @@
               <label style="font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
                 <input id="req-rev" type="checkbox" style="width:auto;margin:0;" /> Exigir revisão cruzada entre squads
               </label>
-              <button onclick="createMission()">Criar & Enfileirar</button>
+              <div class="row"><button class="sec" onclick="createMission(false)">Só Enfileirar</button><button onclick="createMission(true)">Criar &amp; Executar Agora</button></div>
             </div>
           </div>
 
@@ -320,8 +321,29 @@
         </div>
         <div id="squads-list" class="grid-2"></div>
       </div>
+
+      <!-- TAB 4: DELIVERABLES -->
+      <div id="tab-deliverables" class="panel">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:14px;">Arquivos Gerados pelos Squads (<code>deliverables/</code>)</h3>
+          <span class="muted mono" id="deliv-count">0 arquivos</span>
+        </div>
+        <div id="deliverables-list" class="scroll-list"></div>
+      </div>
     </section>
   </main>
+
+  <!-- MODAL INSPETOR DE ENTREGA -->
+  <div id="mission-modal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(3,6,14,0.82);backdrop-filter:blur(6px);padding:24px;overflow-y:auto;">
+    <div class="card" style="max-width:920px;margin:20px auto;border-color:#38bdf8;">
+      <div class="card-head">
+        <h2 id="modal-title">Inspetor de Entrega</h2>
+        <button class="sec" onclick="closeModal()">Fechar</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
 
   <script>
     let SQUADS = [];
@@ -469,7 +491,7 @@
       `).join("");
     }
 
-    async function createMission() {
+    async function createMission(runNow = false) {
       const objective = document.getElementById("obj").value.trim();
       if (objective.length < 8) { alert("Objetivo precisa ter ao menos 8 caracteres."); return; }
       const payload = {
@@ -482,8 +504,41 @@
       if (sq) payload.squad_id = sq;
       const dep = document.getElementById("dep-id").value;
       if (dep) payload.depends_on_id = Number(dep);
-      await apiPost("/missions", payload);
+      const created = await apiPost("/missions", payload);
       document.getElementById("obj").value = "";
+      if (runNow && created && created.id) {
+        await apiPost(`/missions/${created.id}/run`);
+        await openMissionModal(created.id);
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("mission-modal").style.display = "none";
+    }
+
+    async function openMissionModal(id) {
+      const d = await apiGet(`/missions/${id}`);
+      const m = d.mission;
+      document.getElementById("modal-title").textContent = `Missão #${m.id} — ${m.squad_id} (${m.status})`;
+      const delivLink = m.deliverable_path
+        ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Entregável: ${m.deliverable_path}</a>`
+        : `<span class="muted">Sem arquivo salvo ainda.</span>`;
+      const stepsHtml = (d.steps || []).map(st => `
+        <div class="item-card" style="margin-top:8px;">
+          <b>${st.title}</b> <span class="badge b-info mono">${st.role}</span>
+          <pre>${st.output || ""}</pre>
+        </div>
+      `).join("");
+      document.getElementById("modal-body").innerHTML = `
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <span><b>Objetivo:</b> ${m.objective}</span>
+          ${delivLink}
+        </div>
+        <div><b>Entrega Principal:</b><pre style="max-height:360px;">${m.result || "(Ainda não executada — clique em Executar)"}</pre></div>
+        ${m.review_notes ? `<div style="margin-top:10px;"><b>Revisão Cruzada (${m.review_status}):</b><pre>${m.review_notes}</pre></div>` : ""}
+        <div style="margin-top:12px;"><b>Etapas Registradas (${(d.steps || []).length}):</b>${stepsHtml || '<div class="muted">Nenhuma etapa ainda.</div>'}</div>
+      `;
+      document.getElementById("mission-modal").style.display = "block";
     }
 
     async function searchKnowledge() {
@@ -502,12 +557,13 @@
     }
 
     async function refreshAll() {
-      const [sys, rep, missions, squads, cov] = await Promise.all([
+      const [sys, rep, missions, squads, cov, delivs] = await Promise.all([
         apiGet("/system/resources"),
         apiGet("/reports/summary"),
         apiGet("/missions"),
         apiGet("/squads"),
         apiGet("/research/coverage"),
+        apiGet("/deliverables"),
       ]);
       SQUADS = squads;
       MISSIONS = missions;
@@ -531,6 +587,8 @@
           ${m.result ? `<pre>${m.result}</pre>` : ""}
           <div class="row" style="margin-top:8px;">
             <button class="sec" onclick="apiPost('/missions/${m.id}/run')">Executar</button>
+            <button class="sec" onclick="openMissionModal(${m.id})">Ver Entrega</button>
+            ${m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">${m.deliverable_path}</a>` : ""}
             ${m.status === "awaiting_approval" ? `<button class="okbtn" onclick="apiPost('/missions/${m.id}/approve', {note:'Aprovado no painel'})">Aprovar</button>` : ""}
             ${(m.status === "completed" || m.status === "completed_simulated") ? `<button class="sec" onclick="apiPost('/missions/${m.id}/review')">Revisar</button>` : ""}
           </div>
@@ -565,6 +623,19 @@
           <div class="muted">${s.mission}</div>
         </div>
       `).join("");
+
+      document.getElementById("deliv-count").textContent = `${delivs.count} arquivo(s)`;
+      document.getElementById("deliverables-list").innerHTML = delivs.deliverables.length
+        ? delivs.deliverables.map(df => `
+          <div class="item-card row" style="justify-content:space-between;">
+            <div>
+              <b class="mono">${df.filename}</b>
+              <div class="muted mono">${df.path} • ${df.size_bytes} bytes</div>
+            </div>
+            <a class="badge b-info" href="${df.url}" target="_blank">Abrir Entregável</a>
+          </div>
+        `).join("")
+        : `<div class="muted">Nenhum entregável gerado ainda. Crie e execute uma missão!</div>`;
 
       renderGraph();
     }

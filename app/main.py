@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 from typing import Optional
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
+from .orchestrator import DELIVERABLES_DIR
 from .events import bus
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -56,7 +57,7 @@ async def lifespan(app: FastAPI):
         await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="0.7.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.8.0", lifespan=lifespan)
 
 
 class MissionCreate(BaseModel):
@@ -83,7 +84,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "0.7.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "0.8.0"}
 
 
 @app.get("/squads")
@@ -488,3 +489,35 @@ async def stream_events():
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/deliverables")
+def list_deliverables():
+    DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
+    files = []
+    for f in sorted(DELIVERABLES_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+        if f.is_file() and f.suffix.lower() in {".md", ".html", ".txt"}:
+            files.append({
+                "filename": f.name,
+                "path": f"deliverables/{f.name}",
+                "size_bytes": f.stat().st_size,
+                "url": f"/deliverables/{f.name}",
+            })
+    return {"count": len(files), "deliverables": files}
+
+
+@app.get("/deliverables/{filename}")
+def read_deliverable(filename: str):
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(403, "Nome de arquivo inválido.")
+    target = (DELIVERABLES_DIR / filename).resolve()
+    try:
+        target.relative_to(DELIVERABLES_DIR.resolve())
+    except ValueError:
+        raise HTTPException(403, "Caminho fora da pasta deliverables.")
+    if not target.is_file():
+        raise HTTPException(404, "Entregável não encontrado.")
+    content = target.read_text(encoding="utf-8", errors="ignore")
+    if target.suffix.lower() == ".html":
+        return HTMLResponse(content)
+    return PlainTextResponse(content)

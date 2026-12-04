@@ -24,6 +24,7 @@ class Mission(SQLModel, table=True):
     mode: Optional[str] = None
     error: Optional[str] = None
     result: Optional[str] = None
+    deliverable_path: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -63,6 +64,7 @@ def _migrate_sqlite_mission_columns():
         "attempts": "INTEGER NOT NULL DEFAULT 0",
         "mode": "TEXT",
         "error": "TEXT",
+        "deliverable_path": "TEXT",
     }
     with engine.begin() as conn:
         rows = conn.execute(text("PRAGMA table_info(mission)")).fetchall()
