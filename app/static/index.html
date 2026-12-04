@@ -191,7 +191,7 @@
     <div class="brand">
       <div class="orb"></div>
       <div>
-        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.9.0</span></h1>
+        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.9.1</span></h1>
         <div class="sub">Neural Symbiosis Command Center — 12 Squads + Orquestrador Local</div>
       </div>
     </div>
@@ -227,7 +227,7 @@
             <span class="badge b-info mono" id="active-stage">IDLE</span>
             <span id="active-desc" style="margin-left:8px;">Aguardando próxima missão na fila ou comando manual.</span>
           </div>
-          <button class="sec" onclick="apiPost('/queue/next')">Processar Próxima</button>
+          <div class="row"><button class="sec" onclick="apiPost('/queue/next')">Processar 1</button><button onclick="apiPost('/queue/run-all')">Executar Tudo na Fila</button></div>
         </div>
       </div>
 
@@ -536,27 +536,36 @@
       document.getElementById("mission-modal").style.display = "none";
     }
 
+    let CURRENT_MODAL_TEXT = "";
+
+    async function copyModalText(btn) {
+      if (!CURRENT_MODAL_TEXT) return;
+      await navigator.clipboard.writeText(CURRENT_MODAL_TEXT);
+      const orig = btn.textContent;
+      btn.textContent = "Copiado!";
+      setTimeout(() => { btn.textContent = orig; }, 1600);
+    }
+
     async function openMissionModal(id) {
       const d = await apiGet(`/missions/${id}`);
       const m = d.mission;
+      CURRENT_MODAL_TEXT = m.result || "";
       document.getElementById("modal-title").textContent = `Missão #${m.id} — ${m.squad_id} (${m.status})`;
       const delivLink = m.deliverable_path
-        ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Entregável: ${m.deliverable_path}</a>`
-        : `<span class="muted">Sem arquivo salvo ainda.</span>`;
-      const stepsHtml = (d.steps || []).map(st => `
-        <div class="item-card" style="margin-top:8px;">
-          <b>${st.title}</b> <span class="badge b-info mono">${st.role}</span>
-          <pre class="modal-pre">${esc(st.output || "")}</pre>
-        </div>
-      `).join("");
+        ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>`
+        : "";
+      const stepBadges = (d.steps || []).map(st => `<span class="badge b-info mono">${esc(st.title)}</span>`).join(" ");
       document.getElementById("modal-body").innerHTML = `
         <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-          <span><b>Objetivo:</b> ${esc(m.objective)}</span>
-          ${delivLink}
+          <div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div>
+          <div class="row">
+            ${delivLink}
+            <button class="okbtn" onclick="copyModalText(this)">Copiar Entrega</button>
+          </div>
         </div>
-        <div><b>Entrega Principal:</b><pre class="modal-pre" style="max-height:320px;">${esc(m.result || "(Ainda não executada — clique em Executar)")}</pre></div>
-        ${m.review_notes ? `<div style="margin-top:12px;"><b>Revisão Cruzada (${esc(m.review_status)}):</b><pre class="modal-pre">${esc(m.review_notes)}</pre></div>` : ""}
-        <div style="margin-top:14px;"><b>Etapas Registradas (${(d.steps || []).length}):</b>${stepsHtml || '<div class="muted">Nenhuma etapa ainda.</div>'}</div>
+        <div class="row" style="margin-bottom:8px;">${stepBadges || '<span class="muted">Sem etapas ainda</span>'}</div>
+        <pre class="modal-pre" style="max-height:62vh;user-select:text;">${esc(m.result || "(Ainda não executada — clique em Executar)")}</pre>
+        ${m.review_notes ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Revisão Cruzada (${esc(m.review_status)})</summary><pre class="modal-pre">${esc(m.review_notes)}</pre></details>` : ""}
       `;
       document.getElementById("mission-modal").style.display = "block";
     }

@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
         await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="0.8.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.9.1", lifespan=lifespan)
 
 
 class MissionCreate(BaseModel):
@@ -84,7 +84,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "0.8.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "0.9.1"}
 
 
 @app.get("/squads")
@@ -205,6 +205,27 @@ async def process_next_in_queue(session: Session = Depends(get_session)):
     outcome = await execute_mission_record(session, mission, squad)
     session.refresh(mission)
     return {"processed": True, "mission": mission, "execution": outcome}
+
+@app.post("/queue/run-all")
+async def process_all_in_queue(limit: int = 10, session: Session = Depends(get_session)):
+    processed = []
+    stopped_reason = None
+    for _ in range(max(1, min(limit, 25))):
+        ok, reason, _ = can_run_llm_safely()
+        if not ok:
+            stopped_reason = reason
+            break
+        mission = get_next_eligible_mission(session)
+        if not mission:
+            break
+        squad = get_squad(mission.squad_id)
+        if not squad:
+            continue
+        outcome = await execute_mission_record(session, mission, squad)
+        session.refresh(mission)
+        processed.append({"id": mission.id, "squad_id": mission.squad_id, "status": outcome.get("status")})
+    return {"processed_count": len(processed), "processed": processed, "stopped_reason": stopped_reason}
+
 
 
 class KnowledgeCreate(BaseModel):
