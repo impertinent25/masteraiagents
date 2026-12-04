@@ -475,7 +475,7 @@
     <div style="display:flex;justify-content:space-between;"><button class="btn btn-ghost" onclick="endTour()">Fechar</button><div style="display:flex;gap:6px;"><button class="btn btn-ghost" onclick="prevTour()">Anterior</button><button class="btn btn-primary" onclick="nextTour()">Próximo</button></div></div>
   </div>
   <script>
-    let SQUADS = [], MISSIONS = [], SELECTED_SQUAD = null, ACTIVE_MIND = null, EVENTS = [], CURRENT_MODAL_TEXT = "";
+    let SQUADS = [], MISSIONS = [], SELECTED_SQUAD = null, ACTIVE_MIND = null, EVENTS = [], CURRENT_MODAL_TEXT = "", CURRENT_CHAT_MISSION_ID = null;
     const SHORT_NAMES = {
       ai_llm: "01 LLMs", apis_prompting: "02 Prompt", mcp: "03 MCP", agents: "04 Agentes",
       ux_ui: "05 UX/UI", devops_aiops: "06 DevOps", project_management: "07 Gestão",
@@ -1020,32 +1020,117 @@
         } else {
           const created = await apiPost("/missions", payload);
           document.getElementById("obj").value = "";
-          if (runNow && created && created.id) { await apiPost(`/missions/${created.id}/run`); if (payload.target_executor && payload.target_executor !== "master_ai") { await dispatchMission(created.id, payload.target_executor); } await openMissionModal(created.id); }
+          if (runNow && created && created.id) {
+            await openMissionModal(created.id, true);
+            await apiPost(`/missions/${created.id}/run`);
+            if (payload.target_executor && payload.target_executor !== "master_ai") { await dispatchMission(created.id, payload.target_executor); }
+            await openMissionModal(created.id, false);
+          }
         }
       } finally {
         if (runBtn) { runBtn.textContent = origTxt; runBtn.disabled = false; }
       }
     }
-    function closeModal() { document.getElementById("mission-modal").style.display = "none"; }
+    function closeModal() {
+      document.getElementById("mission-modal").style.display = "none";
+      CURRENT_CHAT_MISSION_ID = null;
+    }
     async function copyModalText(btn) {
       if (!CURRENT_MODAL_TEXT) return;
       await navigator.clipboard.writeText(CURRENT_MODAL_TEXT);
       const orig = btn.textContent; btn.textContent = "Copiado!"; setTimeout(() => { btn.textContent = orig; }, 1600);
     }
-    async function openMissionModal(id) {
+    function appendStreamToken(evt) {
+      if (!CURRENT_CHAT_MISSION_ID || evt.mission_id !== CURRENT_CHAT_MISSION_ID) return;
+      const box = document.getElementById("chat-live-bubble");
+      const textEl = document.getElementById("chat-live-text");
+      if (!box || !textEl) return;
+      box.style.display = "block";
+      textEl.textContent += (evt.meta && evt.meta.token) ? evt.meta.token : (evt.message || "");
+      const thr = document.getElementById("chat-thread");
+      if (thr) thr.scrollTop = thr.scrollHeight;
+    }
+    async function sendMissionChat(id) {
+      const inp = document.getElementById("chat-input");
+      const btn = document.getElementById("chat-send-btn");
+      const msg = (inp?.value || "").trim();
+      if (msg.length < 2) return;
+      inp.value = "";
+      inp.disabled = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Pensando..."; }
+      const thr = document.getElementById("chat-thread");
+      if (thr) {
+        const uDiv = document.createElement("div");
+        uDiv.style.cssText = "align-self:flex-end;max-width:84%;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:10px 13px;font-size:13px;white-space:pre-wrap;";
+        uDiv.textContent = msg;
+        const liveBox = document.getElementById("chat-live-bubble");
+        thr.insertBefore(uDiv, liveBox);
+        if (liveBox) {
+          document.getElementById("chat-live-text").textContent = "";
+          liveBox.style.display = "block";
+        }
+        thr.scrollTop = thr.scrollHeight;
+      }
+      try {
+        const mod = document.getElementById("m-ollama-model")?.value || null;
+        await apiPost(`/missions/${id}/chat`, { message: msg, ollama_model: mod });
+        await openMissionModal(id, false);
+      } finally {
+        const i2 = document.getElementById("chat-input");
+        const b2 = document.getElementById("chat-send-btn");
+        if (i2) { i2.disabled = false; i2.focus(); }
+        if (b2) { b2.disabled = false; b2.textContent = "Enviar"; }
+      }
+    }
+    async function openMissionModal(id, streamingNow = false) {
+      CURRENT_CHAT_MISSION_ID = id;
       const d = await apiGet(`/missions/${id}`), m = d.mission;
       CURRENT_MODAL_TEXT = m.result || "";
       document.getElementById("modal-title").textContent = `Missão #${m.id} — ${m.squad_id} (${m.status})`;
       const delivLink = m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>` : "";
-      const stepBadges = (d.steps || []).map(st => `<span class="badge b-info mono">${esc(st.title)}</span>`).join(" ");
       const errBanner = m.error ? `<div class="glass-card" style="margin-bottom:10px;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.08);font-size:12.5px;"><b style="color:var(--amber);">Aviso de Fallback:</b> ${esc(m.error)}</div>` : "";
+      const steps = d.steps || [];
+      let bubbles = `
+        <div style="align-self:flex-end;max-width:85%;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:10px 13px;font-size:13px;">
+          <div class="mono" style="font-size:10px;color:var(--cyan);margin-bottom:4px;">VOCÊ • OBJETIVO INICIAL</div>
+          <div style="white-space:pre-wrap;">${esc(m.objective)}</div>
+        </div>`;
+      if (steps.length) {
+        bubbles += steps.map(st => {
+          const isUser = st.role === "user";
+          const bg = isUser ? "rgba(56,189,248,0.14)" : "rgba(15,23,42,0.85)";
+          const br = isUser ? "rgba(56,189,248,0.35)" : "rgba(16,185,129,0.28)";
+          const align = isUser ? "flex-end" : "flex-start";
+          const tagCol = isUser ? "var(--cyan)" : "var(--emerald)";
+          return `<div style="align-self:${align};max-width:90%;background:${bg};border:1px solid ${br};border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;">
+            <div class="mono" style="font-size:10px;color:${tagCol};margin-bottom:4px;">${esc(st.title || st.role)}</div>
+            <div style="white-space:pre-wrap;">${esc(st.output || "")}</div>
+          </div>`;
+        }).join("");
+      } else if (m.result) {
+        bubbles += `<div style="align-self:flex-start;max-width:90%;background:rgba(15,23,42,0.85);border:1px solid rgba(16,185,129,0.28);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;white-space:pre-wrap;">${esc(m.result)}</div>`;
+      }
       document.getElementById("modal-body").innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" onclick="retryMission(${m.id})">Reexecutar</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <span class="mono" style="font-size:11px;color:var(--muted);">Chat contínuo com streaming ao vivo</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" onclick="retryMission(${m.id})">Reexecutar</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" onclick="copyModalText(this)">Copiar Última</button></div>
+        </div>
         ${errBanner}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${stepBadges || '<span style="color:var(--muted);font-size:12px;">Sem etapas ainda</span>'}</div>
-        <pre class="modal-pre">${esc(m.result || "(Ainda não executada)")}</pre>
+        <div id="chat-thread" style="display:flex;flex-direction:column;gap:10px;max-height:54vh;overflow-y:auto;padding:10px;background:rgba(3,5,10,0.75);border:1px solid var(--border);border-radius:12px;margin-bottom:10px;">
+          ${bubbles}
+          <div id="chat-live-bubble" style="display:${streamingNow ? "block" : "none"};align-self:flex-start;max-width:90%;background:rgba(15,23,42,0.92);border:1px solid var(--emerald);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;">
+            <div class="mono" style="font-size:10px;color:var(--emerald);margin-bottom:4px;">● GERANDO EM TEMPO REAL...</div>
+            <div id="chat-live-text" style="white-space:pre-wrap;"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <textarea id="chat-input" class="search-input" rows="2" style="max-width:none;flex:1;resize:none;" placeholder="Debata, peça ajustes ou faça perguntas neste mesmo chat... (Enter para enviar)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMissionChat(${m.id});}"></textarea>
+          <button id="chat-send-btn" class="btn btn-primary" onclick="sendMissionChat(${m.id})">Enviar</button>
+        </div>
         ${m.review_notes ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Revisão Cruzada (${esc(m.review_status)})</summary><pre class="modal-pre">${esc(m.review_notes)}</pre></details>` : ""}`;
       document.getElementById("mission-modal").style.display = "block";
+      const thr = document.getElementById("chat-thread");
+      if (thr) thr.scrollTop = thr.scrollHeight;
     }
     async function searchKnowledge() {
       const q = document.getElementById("rag-q").value.trim(); if (!q) return;
@@ -1166,6 +1251,7 @@
       es.onerror = () => { dot.className = "dot warn"; lbl.textContent = "RECONECTANDO"; };
       es.onmessage = e => {
         const data = JSON.parse(e.data);
+        if (data.type === "chat_token") { appendStreamToken(data); return; }
         if (data.type === "snapshot") { ACTIVE_MIND = data.active_mind; EVENTS = data.recent || []; renderStream(); }
         else if (data.type === "heartbeat") { ACTIVE_MIND = data.active_mind; renderStream(); }
         else {

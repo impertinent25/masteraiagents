@@ -59,6 +59,7 @@ async def run_mission(
     provider: str | None = None,
     on_progress=None,
     ollama_model: str | None = None,
+    on_token=None,
 ):
     if risk in {"critical", "high"} and not approved:
         return {
@@ -81,7 +82,7 @@ async def run_mission(
     )
     async with _llm_lock:
         try:
-            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider, on_progress=on_progress, ollama_model=ollama_model)
+            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider, on_progress=on_progress, ollama_model=ollama_model, on_token=on_token)
             return {"status": "completed", "mode": used_provider, "result": result}
         except LocalModelError as exc:
             if not settings.simulate_if_model_offline:
@@ -170,6 +171,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         provider=mission.provider,
         on_progress=_stream_progress,
         ollama_model=getattr(mission, 'ollama_model', None),
+        on_token=lambda tok: bus.publish("chat_token", squad.id, "orchestrator", tok, mission_id=mission.id, stage="llm_inference", meta={"token": tok}),
     )
     duration_ms = int((time.perf_counter() - t0) * 1000)
     mission.status = outcome["status"]
@@ -299,3 +301,64 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
         stage="completed",
     )
     return {"review_status": verdict, "mode": mode, "notes": notes}
+
+
+async def chat_mission_record(
+    session: Session,
+    mission: Mission,
+    squad,
+    user_message: str,
+    ollama_model: str | None = None,
+) -> dict:
+    from .db import list_mission_steps
+
+    record_step(session, mission.id, role="user", title="Você", output=user_message, status="completed")
+    steps = list_mission_steps(session, mission.id)
+    history_lines = []
+    for st in steps[-8:]:
+        history_lines.append(f"[{st.role}]: {(st.output or '')[:1200]}")
+    history_block = "\n\n".join(history_lines)
+
+    rag_context = build_rag_context(session, f"{mission.objective} {user_message}", squad.id, limit=3)
+    prompt = (
+        f"Squad: {squad.name} ({squad.leader})\n"
+        f"Objetivo inicial da missão #{mission.id}: {mission.objective}\n\n"
+        f"{rag_context[:1500]}\n\n"
+        f"Histórico da conversa:\n{history_block}\n\n"
+        f"Responda diretamente à última mensagem do usuário mantendo continuidade técnica e prática."
+    )
+
+    bus.publish("mind_thinking", squad.id, "orchestrator", f"{squad.leader} respondendo no chat da missão #{mission.id}...", mission_id=mission.id, stage="llm_inference")
+    t0 = time.perf_counter()
+    used_model = ollama_model or getattr(mission, "ollama_model", None) or settings.ollama_model
+    async with _llm_lock:
+        try:
+            reply, used_provider = await generate(
+                SYSTEM_PROMPT,
+                prompt,
+                provider=mission.provider,
+                ollama_model=used_model,
+                on_token=lambda tok: bus.publish("chat_token", squad.id, "orchestrator", tok, mission_id=mission.id, stage="llm_inference", meta={"token": tok}),
+            )
+            status = "completed"
+        except LocalModelError as exc:
+            used_provider = "simulation"
+            status = "completed_simulated"
+            reply = f"Simulação (motivo: {exc}): resposta registrada para '{user_message}'."
+
+    duration_ms = int((time.perf_counter() - t0) * 1000)
+    record_step(session, mission.id, role=squad.leader, title=f"{squad.leader} • {duration_ms}ms", output=reply, status=status)
+
+    mission.result = reply
+    mission.status = status
+    mission.mode = used_provider
+    mission.updated_at = datetime.now(timezone.utc)
+    session.add(mission)
+    session.commit()
+    session.refresh(mission)
+
+    if status == "completed" and used_provider != "simulation":
+        learn_from_mission(session=session, mission_id=mission.id, squad_id=squad.id, objective=f"{mission.objective} | {user_message[:120]}", result_text=reply, origin="mission_chat")
+    record_event(session, "mission_chat", f"provider={used_provider}; duration_ms={duration_ms}", mission.id)
+    bus.publish("mind_completed", squad.id, "orchestrator", f"Resposta no chat da missão #{mission.id} ({duration_ms}ms)", mission_id=mission.id, stage="completed")
+    return {"mission_id": mission.id, "status": status, "mode": used_provider, "duration_ms": duration_ms, "reply": reply}

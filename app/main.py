@@ -29,7 +29,7 @@ from .db import (
     get_next_eligible_mission,
 )
 from .squads import public_squads, route_objective, get_squad
-from .orchestrator import execute_mission_record, review_mission_record
+from .orchestrator import execute_mission_record, review_mission_record, chat_mission_record
 from .resources import check_ollama_ready, can_run_llm_safely
 from .worker import worker
 from .research import (
@@ -837,3 +837,19 @@ async def create_mission_chain(payload: MissionCreate, run_now: bool = False, se
     for m in created:
         session.refresh(m)
     return {"ok": True, "chain": [m.model_dump(mode="json") for m in created], "final_mission_id": created[-1].id}
+
+
+class MissionChatRequest(BaseModel):
+    message: str = Field(min_length=2, max_length=4000)
+    ollama_model: Optional[str] = Field(default=None, max_length=80)
+
+
+@app.post("/missions/{mission_id}/chat", tags=["Squads & Missões"], summary="Conversa contínua com o squad na missão (streaming em tempo real via SSE)")
+async def chat_mission(mission_id: int, payload: MissionChatRequest, session: Session = Depends(get_session)):
+    mission = get_mission(session, mission_id)
+    if not mission:
+        raise HTTPException(404, "Missão não encontrada")
+    squad = get_squad(mission.squad_id)
+    if not squad:
+        raise HTTPException(400, f"Squad inválido: {mission.squad_id}")
+    return await chat_mission_record(session, mission, squad, payload.message, ollama_model=payload.ollama_model)

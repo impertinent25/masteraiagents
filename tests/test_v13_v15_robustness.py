@@ -57,6 +57,10 @@ def test_v13_v15_security_retry_validation_and_handoff():
                 assert chain[1]["depends_on_id"] == chain[0]["id"]
                 assert chain[2]["depends_on_id"] == chain[1]["id"]
                 assert chain[2]["status"] == "completed_simulated"
+
+                # 5. Continuous mission chat endpoint
+                chat = c.post(f"/missions/{m['id']}/chat", json={"message": "Detalhe o passo 1 por favor"})
+                assert chat.status_code == 200 and chat.json()["mission_id"] == m["id"]
         finally:
             db_module.engine.dispose()
             db_module.engine = orig_engine

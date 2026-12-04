@@ -16,9 +16,9 @@ def configured_providers() -> dict[str, dict]:
     }
 
 
-async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None, model_override: Optional[str] = None) -> str:
+async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None, model_override: Optional[str] = None, on_token=None) -> str:
     import json as _json
-    use_stream = on_progress is not None
+    use_stream = (on_progress is not None) or (on_token is not None)
     payload = {
         "model": model_override or settings.ollama_model,
         "stream": use_stream,
@@ -45,7 +45,9 @@ async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=Non
                     token = data.get("message", {}).get("content", "")
                     if token:
                         chunks.append(token)
-                        if len(chunks) % 30 == 0:
+                        if on_token is not None:
+                            on_token(token)
+                        if on_progress is not None and len(chunks) % 30 == 0:
                             on_progress(len(chunks), "".join(chunks)[-120:])
             answer = "".join(chunks)
         if not answer:
@@ -119,11 +121,11 @@ async def _generate_anthropic(system_prompt: str, user_prompt: str) -> str:
         return answer[:12000]
 
 
-async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None, ollama_model: Optional[str] = None) -> tuple[str, str]:
+async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None, ollama_model: Optional[str] = None, on_token=None) -> tuple[str, str]:
     chosen = (provider or settings.llm_provider or "ollama").lower()
     try:
         if chosen == "ollama":
-            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress, model_override=ollama_model), "ollama"
+            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress, model_override=ollama_model, on_token=on_token), "ollama"
         if chosen == "openai":
             return await _generate_openai(system_prompt, user_prompt), "openai"
         if chosen == "gemini":
