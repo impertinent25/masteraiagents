@@ -1,4 +1,5 @@
 import asyncio
+import time
 import re
 from pathlib import Path
 from datetime import datetime, timezone
@@ -141,6 +142,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         mission_id=mission.id,
         stage="llm_inference",
     )
+    t0 = time.perf_counter()
     def _stream_progress(tokens: int, tail: str):
         bus.publish(
             "llm_progress",
@@ -161,6 +163,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         provider=mission.provider,
         on_progress=_stream_progress,
     )
+    duration_ms = int((time.perf_counter() - t0) * 1000)
     mission.status = outcome["status"]
     mission.mode = outcome.get("mode")
     mission.error = outcome.get("error")
@@ -204,7 +207,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         session,
         mission.id,
         role=squad.leader,
-        title=f"Execução ({squad.name})",
+        title=f"Execução ({squad.name}) • {duration_ms}ms",
         output=mission.result or "",
         status=mission.status,
     )
@@ -220,7 +223,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     record_event(
         session,
         "mission_execution",
-        f"attempt={mission.attempts}; status={outcome['status']}; mode={outcome.get('mode', 'policy')}",
+        f"attempt={mission.attempts}; status={outcome['status']}; mode={outcome.get('mode', 'policy')}; duration_ms={duration_ms}",
         mission.id,
     )
     bus.publish(

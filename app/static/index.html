@@ -347,6 +347,7 @@
           <button class="btn btn-primary" onclick="searchKnowledge()">Buscar no RAG</button>
           <select id="res-squad" class="mini-sel" style="padding:8px 14px;font-size:12.5px;"></select>
           <button class="btn btn-ghost" data-tip="Coleta novos artigos no arXiv e OpenAlex para o squad selecionado." onclick="discoverResearch()">+ Coletar Artigos</button>
+          <button class="btn btn-ok" data-tip="Valida fontes acadêmicas com DOI/arXiv/OpenAlex verificáveis." onclick="validateResearchBatch()">Validar Fontes (DOI/arXiv)</button>
         </div>
         <div id="rag-results" class="bento-grid" style="margin-bottom:18px;"></div>
         <div id="coverage-list" class="bento-grid"></div>
@@ -1014,7 +1015,7 @@
       const stepBadges = (d.steps || []).map(st => `<span class="badge b-info mono">${esc(st.title)}</span>`).join(" ");
       const errBanner = m.error ? `<div class="glass-card" style="margin-bottom:10px;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.08);font-size:12.5px;"><b style="color:var(--amber);">Aviso de Fallback:</b> ${esc(m.error)}</div>` : "";
       document.getElementById("modal-body").innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" onclick="retryMission(${m.id})">Reexecutar</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
         ${errBanner}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${stepBadges || '<span style="color:var(--muted);font-size:12px;">Sem etapas ainda</span>'}</div>
         <pre class="modal-pre">${esc(m.result || "(Ainda não executada)")}</pre>
@@ -1025,6 +1026,16 @@
       const q = document.getElementById("rag-q").value.trim(); if (!q) return;
       const data = await apiGet("/knowledge/search?q=" + encodeURIComponent(q));
       document.getElementById("rag-results").innerHTML = data.results.length ? data.results.map(x => `<div class="glass-card"><b class="mono" style="font-size:11.5px;color:var(--cyan);">${esc(x.citation)}</b><p style="font-size:12.5px;color:#cbd5e1;margin:8px 0 0;line-height:1.5;">${esc(x.snippet)}</p></div>`).join("") : `<div style="color:var(--muted);">Nenhum resultado.</div>`;
+    }
+    async function retryMission(id) {
+      showToast(`Reexecutando missão #${id}...`, "var(--amber)");
+      await apiPost(`/missions/${id}/retry?run_now=true`);
+      await openMissionModal(id);
+      showToast(`Missão #${id} reexecutada!`, "var(--emerald)");
+    }
+    async function validateResearchBatch() {
+      const res = await apiPost("/research/validate-batch");
+      showToast(`Fontes validadas agora: ${res.newly_validated ?? 0}`, "var(--emerald)");
     }
     async function discoverResearch() {
       const squad_id = document.getElementById("res-squad").value;
@@ -1074,7 +1085,7 @@
       };
       window.renderDoneMissions();
 
-      document.getElementById("res-progress-label").textContent = `${cov.total_sources} / ${cov.target_total}`;
+      document.getElementById("res-progress-label").textContent = `${cov.total_sources} fontes (${cov.total_validated} validadas)`;
       document.getElementById("coverage-list").innerHTML = cov.domains.map(d => `<div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;"><span style="font-size:13px;">${esc(d.name)}</span><span class="mono badge ${d.sources_count >= d.target ? "b-ok" : "b-info"}">${d.sources_count} / ${d.target}</span></div>`).join("");
       const selM = document.getElementById("m-squad"), selR = document.getElementById("res-squad");
       if (selM.options.length <= 1) squads.forEach(s => selM.add(new Option(s.name, s.id)));

@@ -722,3 +722,41 @@ def complete_handoff(mission_id: int, payload: HandoffCompleteRequest, session: 
     record_event(session, "handoff_completed", f"executor={payload.executor}", mission.id)
     bus.publish("mind_completed", payload.executor, "orchestrator", f"Handoff #{mission.id} concluído por {payload.executor}", mission_id=mission.id, stage="completed")
     return {"ok": True, "mission_id": mission.id, "status": mission.status, "executor": payload.executor}
+
+
+@app.post("/missions/{mission_id}/retry", tags=["Squads & Missões"], summary="Reenfileira e opcionalmente reexecuta uma missão")
+async def retry_mission(mission_id: int, run_now: bool = False, session: Session = Depends(get_session)):
+    mission = get_mission(session, mission_id)
+    if not mission:
+        raise HTTPException(404, "Missão não encontrada")
+    mission.status = "queued"
+    mission.error = None
+    mission.updated_at = datetime.now(timezone.utc)
+    session.add(mission)
+    session.commit()
+    session.refresh(mission)
+    record_event(session, "mission_retried", f"run_now={run_now}", mission.id)
+    if run_now:
+        squad = get_squad(mission.squad_id)
+        if not squad:
+            raise HTTPException(400, f"Squad inválido: {mission.squad_id}")
+        outcome = await execute_mission_record(session, mission, squad)
+        return {"mission_id": mission.id, "retried": True, "outcome": outcome}
+    return {"mission_id": mission.id, "retried": True, "status": mission.status}
+
+
+@app.post("/research/validate-batch", tags=["RAG, Memória & Pesquisa"], summary="Valida em lote fontes acadêmicas verificáveis (DOI / arXiv / OpenAlex)")
+def validate_research_batch(session: Session = Depends(get_session)):
+    items = session.exec(select(KnowledgeItem).where(KnowledgeItem.validated == False)).all()  # noqa: E712
+    validated_count = 0
+    for it in items:
+        url = (it.source_url or "").lower()
+        if it.doi or "arxiv.org" in url or "openalex.org" in url:
+            it.validated = True
+            it.scope = "collective"
+            session.add(it)
+            validated_count += 1
+    session.commit()
+    if validated_count:
+        record_event(session, "research_batch_validated", f"validated={validated_count}")
+    return {"ok": True, "newly_validated": validated_count}
