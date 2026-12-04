@@ -50,6 +50,7 @@ async def run_mission(
     approved: bool = False,
     dependency_context: str | None = None,
     rag_context: str | None = None,
+    provider: str | None = None,
 ):
     if risk in {"critical", "high"} and not approved:
         return {
@@ -72,8 +73,8 @@ async def run_mission(
     )
     async with _llm_lock:
         try:
-            result = await generate(SYSTEM_PROMPT, prompt)
-            return {"status": "completed", "mode": "ollama", "result": result}
+            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider)
+            return {"status": "completed", "mode": used_provider, "result": result}
         except LocalModelError as exc:
             if not settings.simulate_if_model_offline:
                 return {"status": "failed", "mode": "error", "error": str(exc), "result": f"Ollama indisponível: {exc}"}
@@ -137,6 +138,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         approved=mission.approved,
         dependency_context=dep_context,
         rag_context=rag_context,
+        provider=mission.provider,
     )
     mission.status = outcome["status"]
     mission.mode = outcome.get("mode")
@@ -206,9 +208,8 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
     )
     async with _llm_lock:
         try:
-            notes = await generate(SYSTEM_PROMPT, prompt)
+            notes, mode = await generate(SYSTEM_PROMPT, prompt, provider=mission.provider)
             verdict = "changes_requested" if "VEREDITO: AJUSTES" in notes.upper() else "approved"
-            mode = "ollama"
         except LocalModelError:
             notes = f"Revisão simulada por {reviewer_squad.name}: entrega registrada; validar critérios de aceite manualmente."
             verdict = "approved"

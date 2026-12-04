@@ -1,0 +1,201 @@
+import asyncio
+import json
+import sys
+from typing import Any
+from sqlmodel import Session
+import app.db as db_module
+from .db import init_db, Mission, get_mission, record_event
+from .squads import public_squads, route_objective, get_squad
+from .orchestrator import execute_mission_record
+from .memory import search_knowledge
+from .research import RESEARCH_PLANS, fetch_arxiv, fetch_openalex, deduplicate_and_ingest
+from .resources import can_run_llm_safely, check_ollama_ready
+from .llm import configured_providers
+
+MCP_TOOLS = [
+    {
+        "name": "master_ai_list_squads",
+        "description": "Lista os 12 squads especializados do MASTER AI, seus líderes, especialistas e missões.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "master_ai_create_mission",
+        "description": "Cria e enfileira uma nova missão no MASTER AI.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "objective": {"type": "string", "description": "Objetivo claro da missão"},
+                "squad_id": {"type": "string", "description": "ID opcional do squad (ex: agents, ux_ui, mcp)"},
+                "risk": {"type": "string", "enum": ["low", "medium", "high", "critical"], "default": "low"},
+                "priority": {"type": "string", "enum": ["low", "normal", "high", "urgent"], "default": "normal"},
+                "provider": {"type": "string", "enum": ["ollama", "openai", "gemini", "anthropic"]},
+            },
+            "required": ["objective"],
+        },
+    },
+    {
+        "name": "master_ai_run_mission",
+        "description": "Executa uma missão existente pelo ID usando o orquestrador e salva entregável.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"mission_id": {"type": "integer"}},
+            "required": ["mission_id"],
+        },
+    },
+    {
+        "name": "master_ai_search_knowledge",
+        "description": "Busca na base de conhecimento local (SQLite FTS5 / 279+ artigos) retornando citações.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "squad_id": {"type": "string"},
+                "limit": {"type": "integer", "default": 5},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "master_ai_research_discover",
+        "description": "Coleta artigos científicos no arXiv/OpenAlex para um squad e deduplica no banco.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "squad_id": {"type": "string", "default": "agents"},
+                "query": {"type": "string"},
+                "max_results": {"type": "integer", "default": 3},
+            },
+        },
+    },
+    {
+        "name": "master_ai_system_status",
+        "description": "Retorna RAM/CPU atual, status do Ollama e provedores LLM configurados.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+]
+
+
+async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    args = arguments or {}
+    if name == "master_ai_list_squads":
+        return {"squads": public_squads()}
+
+    if name == "master_ai_system_status":
+        safe, reason, snap = can_run_llm_safely()
+        ollama = await check_ollama_ready()
+        return {"safe_for_llm": safe, "reason": reason, "resources": snap, "ollama": ollama, "providers": configured_providers()}
+
+    if name == "master_ai_create_mission":
+        objective = str(args.get("objective", "")).strip()
+        if len(objective) < 8:
+            raise ValueError("objective precisa ter ao menos 8 caracteres")
+        squad = get_squad(args["squad_id"]) if args.get("squad_id") else route_objective(objective)
+        if not squad:
+            raise ValueError(f"Squad inválido: {args.get('squad_id')}")
+        with Session(db_module.engine) as session:
+            m = Mission(
+                objective=objective,
+                risk=args.get("risk", "low"),
+                priority=args.get("priority", "normal"),
+                squad_id=squad.id,
+                provider=args.get("provider"),
+            )
+            session.add(m)
+            session.commit()
+            session.refresh(m)
+            record_event(session, "mission_created_mcp", f"squad={squad.id}", m.id)
+            session.refresh(m)
+            return m.model_dump(mode="json")
+
+    if name == "master_ai_run_mission":
+        mid = int(args["mission_id"])
+        with Session(db_module.engine) as session:
+            m = get_mission(session, mid)
+            if not m:
+                raise ValueError(f"Missão #{mid} não encontrada")
+            squad = get_squad(m.squad_id)
+            outcome = await execute_mission_record(session, m, squad)
+            session.refresh(m)
+            return {"mission_id": m.id, "status": m.status, "deliverable_path": m.deliverable_path, "execution": outcome}
+
+    if name == "master_ai_search_knowledge":
+        with Session(db_module.engine) as session:
+            res = search_knowledge(
+                session,
+                str(args["query"]),
+                squad_id=args.get("squad_id"),
+                limit=max(1, min(int(args.get("limit", 5)), 15)),
+            )
+            return {"count": len(res), "results": res}
+
+    if name == "master_ai_research_discover":
+        sq = args.get("squad_id", "agents")
+        q = args.get("query") or RESEARCH_PLANS.get(sq, {}).get("query") or sq
+        max_r = max(1, min(int(args.get("max_results", 3)), 10))
+        cands = []
+        cands.extend(await fetch_arxiv(q, max_results=max_r))
+        cands.extend(await fetch_openalex(q, max_results=max_r))
+        with Session(db_module.engine) as session:
+            return deduplicate_and_ingest(session, cands, domain=sq, tags=f"scientific,{sq}", ingest=True)
+
+    raise ValueError(f"Ferramenta MCP desconhecida: {name}")
+
+
+async def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
+    req_id = req.get("id")
+    method = req.get("method")
+    params = req.get("params") or {}
+
+    if method == "notifications/initialized":
+        return None
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "master-ai-mcp", "version": "1.0.0"},
+            },
+        }
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOLS}}
+    if method == "tools/call":
+        tool_name = params.get("name", "")
+        tool_args = params.get("arguments") or {}
+        try:
+            out = await call_mcp_tool(tool_name, tool_args)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, indent=2)}]},
+            }
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"isError": True, "content": [{"type": "text", "text": str(exc)}]},
+            }
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Método não suportado: {method}"}}
+
+
+async def _stdio_loop():
+    init_db()
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            resp = await handle_jsonrpc(req)
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+                sys.stdout.flush()
+        except Exception as exc:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+            sys.stdout.write(json.dumps(err, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    asyncio.run(_stdio_loop())

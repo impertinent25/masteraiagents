@@ -6,6 +6,8 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from .orchestrator import DELIVERABLES_DIR
 from .events import bus
+from .llm import configured_providers
+from .mcp_server import handle_jsonrpc
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 from .config import settings
@@ -57,7 +59,7 @@ async def lifespan(app: FastAPI):
         await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="0.9.1", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 
 
 class MissionCreate(BaseModel):
@@ -67,6 +69,7 @@ class MissionCreate(BaseModel):
     depends_on_id: Optional[int] = None
     squad_id: Optional[str] = None
     require_review: bool = False
+    provider: Optional[str] = Field(default=None, pattern="^(ollama|openai|gemini|anthropic)$")
 
 
 class ApprovalRequest(BaseModel):
@@ -84,7 +87,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "0.9.1"}
+    return {"status": "ok", "service": settings.app_name, "version": "1.0.0"}
 
 
 @app.get("/squads")
@@ -108,6 +111,7 @@ def create_mission(payload: MissionCreate, session: Session = Depends(get_sessio
         priority=payload.priority,
         squad_id=squad.id,
         depends_on_id=payload.depends_on_id,
+        provider=payload.provider,
         reviewer_squad_id=reviewer_id,
         review_status="pending" if reviewer_id else None,
     )
@@ -542,3 +546,14 @@ def read_deliverable(filename: str):
     if target.suffix.lower() == ".html":
         return HTMLResponse(content)
     return PlainTextResponse(content)
+
+
+@app.get("/providers")
+def list_providers():
+    return {"default": settings.llm_provider, "providers": configured_providers()}
+
+
+@app.post("/mcp")
+async def mcp_http_endpoint(payload: dict):
+    resp = await handle_jsonrpc(payload)
+    return resp or {"ok": True}

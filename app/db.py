@@ -21,6 +21,7 @@ class Mission(SQLModel, table=True):
     review_status: Optional[str] = None
     review_notes: Optional[str] = None
     attempts: int = 0
+    provider: Optional[str] = None
     mode: Optional[str] = None
     error: Optional[str] = None
     result: Optional[str] = None
@@ -62,6 +63,7 @@ def _migrate_sqlite_mission_columns():
         "review_status": "TEXT",
         "review_notes": "TEXT",
         "attempts": "INTEGER NOT NULL DEFAULT 0",
+        "provider": "TEXT",
         "mode": "TEXT",
         "error": "TEXT",
         "deliverable_path": "TEXT",

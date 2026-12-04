@@ -191,7 +191,7 @@
     <div class="brand">
       <div class="orb"></div>
       <div>
-        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v0.9.1</span></h1>
+        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v1.0.0</span></h1>
         <div class="sub">Neural Symbiosis Command Center — 12 Squads + Orquestrador Local</div>
       </div>
     </div>
@@ -274,7 +274,14 @@
                 <option value="urgent">Prioridade: urgent</option>
                 <option value="low">Prioridade: low</option>
               </select>
-              <input id="dep-id" type="number" min="1" placeholder="Depende da missão #ID (opcional)" style="flex:1;" />
+              <select id="m-provider" style="flex:1;">
+                <option value="">Provedor: Padrão (Ollama Local)</option>
+                <option value="ollama">Ollama Local (qwen2.5:7b)</option>
+                <option value="openai">OpenAI (via .env)</option>
+                <option value="gemini">Google Gemini (via .env)</option>
+                <option value="anthropic">Anthropic Claude (via .env)</option>
+              </select>
+              <input id="dep-id" type="number" min="1" placeholder="Depende #ID (opc.)" style="flex:0.7;" />
             </div>
             <div class="row" style="justify-content:space-between;">
               <label style="font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -518,6 +525,8 @@
       };
       const sq = document.getElementById("m-squad").value;
       if (sq) payload.squad_id = sq;
+      const prov = document.getElementById("m-provider").value;
+      if (prov) payload.provider = prov;
       const dep = document.getElementById("dep-id").value;
       if (dep) payload.depends_on_id = Number(dep);
       const created = await apiPost("/missions", payload);
