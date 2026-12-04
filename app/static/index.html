@@ -184,6 +184,25 @@
     .progress-track { width: 100%; height: 8px; background: #070b17; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
     .progress-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.4s; }
     a { color: var(--cyan); text-decoration: none; }
+
+    /* Custom Rich Tooltip */
+    #ai-tooltip {
+      position: fixed; z-index: 100; pointer-events: none; display: none;
+      max-width: 290px; padding: 9px 12px; border-radius: 8px;
+      background: rgba(10, 16, 34, 0.96); color: #e8eeff;
+      border: 1px solid var(--cyan); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+      font-size: 12px; line-height: 1.45; backdrop-filter: blur(8px);
+    }
+    /* Guided Tour Overlay */
+    #tour-box {
+      position: fixed; bottom: 22px; right: 22px; z-index: 90; display: none;
+      width: 360px; max-width: calc(100vw - 32px);
+      background: #0d152b; border: 1.5px solid var(--cyan); border-radius: 12px;
+      padding: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+    }
+    .tour-focus { outline: 2px solid var(--cyan) !important; box-shadow: 0 0 22px rgba(56, 189, 248, 0.4) !important; }
+    .orbit-ring { fill: none; stroke: rgba(56, 189, 248, 0.14); stroke-width: 1; stroke-dasharray: 4 6; }
+
   </style>
 </head>
 <body>
@@ -191,23 +210,24 @@
     <div class="brand">
       <div class="orb"></div>
       <div>
-        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v1.0.0</span></h1>
+        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v1.1.0</span></h1>
         <div class="sub">Neural Symbiosis Command Center — 12 Squads + Orquestrador Local</div>
       </div>
     </div>
 
     <div class="telemetry-bar">
-      <div class="pill"><span id="sse-dot" class="dot warn"></span><span id="sse-label" class="mono">Conectando...</span></div>
-      <div class="pill mono">RAM: <b id="top-ram">--</b></div>
-      <div class="pill mono">CPU: <b id="top-cpu">--</b></div>
+      <div class="pill" data-tip="Conexão ao vivo (SSE). Quando verde, mostra as mentes dos squads pensando em tempo real."><span id="sse-dot" class="dot warn"></span><span id="sse-label" class="mono">Conectando...</span></div>
+      <div class="pill mono" data-tip="Memória RAM livre no seu PC (18 GB). Se cair abaixo de 1.500 MB, o sistema pausa execuções automáticas para proteger o Windows.">RAM: <b id="top-ram">--</b></div>
+      <div class="pill mono" data-tip="Uso atual do processador (Ryzen 5 5600).">CPU: <b id="top-cpu">--</b></div>
       <div class="pill mono"><span id="ollama-dot" class="dot"></span><span id="top-ollama">--</span></div>
       <div class="pill">
         <span class="mono" style="margin-right:4px;">Worker: <b id="top-worker">--</b></span>
-        <button class="okbtn" style="padding:3px 8px;font-size:11px;" onclick="apiPost('/worker/start', {interval_seconds: 30})">Start</button>
-        <button class="sec" style="padding:3px 8px;font-size:11px;" onclick="apiPost('/worker/stop')">Stop</button>
-        <button class="sec" style="padding:3px 8px;font-size:11px;" onclick="apiPost('/worker/tick')">Tick</button>
+        <button class="okbtn" style="padding:3px 8px;font-size:11px;" data-tip="Liga o robô em segundo plano: a cada 30s ele pega a próxima missão da fila e executa sozinho." onclick="apiPost('/worker/start', {interval_seconds: 30})">Start</button>
+        <button class="sec" style="padding:3px 8px;font-size:11px;" data-tip="Desliga o robô em segundo plano com segurança." onclick="apiPost('/worker/stop')">Stop</button>
+        <button class="sec" style="padding:3px 8px;font-size:11px;" data-tip="Executa exatamente 1 ciclo imediato da fila, respeitando limites de RAM/CPU." onclick="apiPost('/worker/tick')">Tick</button>
       </div>
-      <a class="pill" href="/docs" target="_blank">Swagger API</a>
+      <button class="sec" style="padding:5px 11px;font-size:12px;border-color:var(--cyan);color:var(--cyan);" data-tip="Abre um passo a passo interativo explicando cada área do painel." onclick="startTour()">Guia Interativo</button>
+      <a class="pill" href="/docs" target="_blank" data-tip="Abre a documentação técnica interativa (Swagger) de todos os endpoints da API.">Swagger API</a>
     </div>
   </header>
 
@@ -227,7 +247,7 @@
             <span class="badge b-info mono" id="active-stage">IDLE</span>
             <span id="active-desc" style="margin-left:8px;">Aguardando próxima missão na fila ou comando manual.</span>
           </div>
-          <div class="row"><button class="sec" onclick="apiPost('/queue/next')">Processar 1</button><button onclick="apiPost('/queue/run-all')">Executar Tudo na Fila</button></div>
+          <div class="row"><button class="sec" data-tip="Executa apenas a próxima missão mais prioritária da fila." onclick="apiPost('/queue/next')">Processar 1</button><button data-tip="Executa em sequência todas as missões elegíveis da fila (1 por vez), respeitando RAM e dependências." onclick="apiPost('/queue/run-all')">Executar Tudo na Fila</button></div>
         </div>
       </div>
 
@@ -243,11 +263,11 @@
     <!-- OPERATIONAL WORKSPACE -->
     <section class="card">
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('missions', this)">Nova Missão &amp; Fila <span class="badge b-warn mono" id="cnt-active">0</span></button>
-        <button class="tab" onclick="switchTab('done', this)">Missões Concluídas <span class="badge b-ok mono" id="cnt-done">0</span></button>
-        <button class="tab" onclick="switchTab('deliverables', this)">Entregáveis <span class="badge b-info mono" id="cnt-deliv">0</span></button>
-        <button class="tab" onclick="switchTab('rag', this)">RAG &amp; Pesquisa</button>
-        <button class="tab" onclick="switchTab('squads', this)">12 Squads</button>
+        <button class="tab active" data-tip="Crie novas missões e acompanhe o que ainda está na fila ou aguardando sua aprovação." onclick="switchTab('missions', this)">Nova Missão &amp; Fila <span class="badge b-warn mono" id="cnt-active">0</span></button>
+        <button class="tab" data-tip="Veja todas as missões já finalizadas, filtre por palavra-chave e copie ou abra os resultados." onclick="switchTab('done', this)">Missões Concluídas <span class="badge b-ok mono" id="cnt-done">0</span></button>
+        <button class="tab" data-tip="Lista os arquivos reais (.md ou .html) salvos na pasta deliverables/ do projeto." onclick="switchTab('deliverables', this)">Entregáveis <span class="badge b-info mono" id="cnt-deliv">0</span></button>
+        <button class="tab" data-tip="Pesquise na base local com 279+ artigos científicos ou colete novas fontes no arXiv/OpenAlex." onclick="switchTab('rag', this)">RAG &amp; Pesquisa</button>
+        <button class="tab" data-tip="Inspecione o líder, especialistas e ferramentas permitidas de cada um dos 12 squads." onclick="switchTab('squads', this)">12 Squads</button>
       </div>
 
       <!-- TAB 1: MISSIONS -->
@@ -287,7 +307,7 @@
               <label style="font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
                 <input id="req-rev" type="checkbox" style="width:auto;margin:0;" /> Exigir revisão cruzada entre squads
               </label>
-              <div class="row"><button class="sec" onclick="createMission(false)">Só Enfileirar</button><button onclick="createMission(true)">Criar &amp; Executar Agora</button></div>
+              <div class="row"><button class="sec" data-tip="Salva a missão na fila persistente para rodar depois pelo Worker ou pelo botão Executar Tudo." onclick="createMission(false)">Só Enfileirar</button><button data-tip="Cria a missão, roda imediatamente no modelo selecionado e abre o resultado na tela." onclick="createMission(true)">Criar &amp; Executar Agora</button></div>
             </div>
           </div>
 
@@ -368,6 +388,24 @@
   </div>
 
 
+
+  <div id="ai-tooltip"></div>
+
+  <div id="tour-box">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+      <b id="tour-title" style="color:var(--cyan);font-size:14px;">Guia</b>
+      <span class="mono muted" id="tour-step-ind">1/5</span>
+    </div>
+    <div id="tour-text" style="font-size:13px;line-height:1.5;color:#dbe6ff;margin-bottom:12px;"></div>
+    <div class="row" style="justify-content:space-between;">
+      <button class="sec" onclick="endTour()">Fechar</button>
+      <div class="row">
+        <button class="sec" onclick="prevTour()">Anterior</button>
+        <button onclick="nextTour()">Próximo</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let SQUADS = [];
     let MISSIONS = [];
@@ -428,7 +466,7 @@
       const activeTgt = ACTIVE_MIND?.target;
       const activeStage = ACTIVE_MIND?.stage;
 
-      let edgesHtml = "";
+      let edgesHtml = `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" class="orbit-ring" />`;
       SQUADS.forEach(s => {
         const p = coords[s.id];
         const isActive = (activeSrc === "orchestrator" && activeTgt === s.id) || (activeSrc === s.id && activeTgt === "orchestrator");
@@ -452,7 +490,7 @@
         const isAct = activeSrc === s.id || activeTgt === s.id;
         const isSel = SELECTED_SQUAD === s.id;
         nodesHtml += `
-          <g class="node-group ${isAct ? "active" : ""} ${isSel ? "selected" : ""}" onclick="selectSquad('${s.id}')">
+          <g class="node-group ${isAct ? "active" : ""} ${isSel ? "selected" : ""}" data-tip="${esc(s.name)} — Líder: ${esc(s.leader)}. Clique para inspecionar." onclick="selectSquad('${s.id}')">
             <rect x="${p.x - 46}" y="${p.y - 20}" width="92" height="40" rx="10" class="node-ring" />
             <text x="${p.x}" y="${p.y - 3}" class="node-label">${SHORT_NAMES[s.id] || s.id}</text>
             <text x="${p.x}" y="${p.y + 11}" class="node-sub">${queued > 0 ? queued + " na fila" : "pronto"}</text>
@@ -730,12 +768,156 @@
             ACTIVE_MIND = { source: data.source, target: data.target, stage: data.stage, message: data.message };
           } else if (["completed", "failed", "awaiting_approval"].includes(data.stage)) {
             ACTIVE_MIND = null;
-            refreshAll();
+        
+    // Hover Tooltip Engine
+    const tipEl = document.getElementById("ai-tooltip");
+    document.addEventListener("mousemove", (e) => {
+      const target = e.target.closest("[data-tip]");
+      if (!target) { tipEl.style.display = "none"; return; }
+      tipEl.textContent = target.getAttribute("data-tip");
+      tipEl.style.display = "block";
+      const x = Math.min(window.innerWidth - 310, e.clientX + 14);
+      const y = Math.min(window.innerHeight - 100, e.clientY + 14);
+      tipEl.style.left = x + "px";
+      tipEl.style.top = y + "px";
+    });
+
+    // Guided Interactive Tour
+    const TOUR_STEPS = [
+      {
+        sel: ".telemetry-bar",
+        title: "1. Telemetria & Worker Autônomo",
+        text: "Aqui você acompanha RAM livre, CPU, se o Ollama local está online e controla o Worker (robô que processa a fila em segundo plano).",
+      },
+      {
+        sel: "#symbiosis-svg",
+        title: "2. Simbiose Neural em Tempo Real",
+        text: "O núcleo central (Orquestrador) delega missões para os 12 squads ao redor. Quando uma mente está trabalhando, partículas de luz viajam pelas conexões.",
+      },
+      {
+        sel: "#stream-list",
+        title: "3. Fluxo Cognitivo ao Vivo",
+        text: "Mostra cada passo em tempo real: roteamento, busca no RAG (279+ artigos), inferência do modelo e revisão cruzada entre squads.",
+      },
+      {
+        sel: ".tabs",
+        title: "4. Abas Organizadas",
+        text: "Separe o que está na fila ('Nova Missão & Fila') do que já terminou ('Missões Concluídas'), além de abrir arquivos em 'Entregáveis' e buscar no 'RAG'.",
+      },
+      {
+        sel: "#obj",
+        title: "5. Criar & Executar ou Rodar Tudo",
+        text: "Digite o objetivo, escolha opcionalmente o squad ou provedor (Ollama, OpenAI, Gemini, Claude) e clique em 'Criar & Executar Agora' ou 'Executar Tudo na Fila'.",
+      },
+    ];
+    let TOUR_IDX = 0;
+
+    function renderTour() {
+      document.querySelectorAll(".tour-focus").forEach(el => el.classList.remove("tour-focus"));
+      const step = TOUR_STEPS[TOUR_IDX];
+      document.getElementById("tour-title").textContent = step.title;
+      document.getElementById("tour-text").textContent = step.text;
+      document.getElementById("tour-step-ind").textContent = `${TOUR_IDX + 1}/${TOUR_STEPS.length}`;
+      const target = document.querySelector(step.sel);
+      if (target) {
+        target.classList.add("tour-focus");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+    function startTour() {
+      TOUR_IDX = 0;
+      document.getElementById("tour-box").style.display = "block";
+      renderTour();
+    }
+    function nextTour() {
+      if (TOUR_IDX < TOUR_STEPS.length - 1) { TOUR_IDX++; renderTour(); } else { endTour(); }
+    }
+    function prevTour() {
+      if (TOUR_IDX > 0) { TOUR_IDX--; renderTour(); }
+    }
+    function endTour() {
+      document.getElementById("tour-box").style.display = "none";
+      document.querySelectorAll(".tour-focus").forEach(el => el.classList.remove("tour-focus"));
+    }
+
+    refreshAll();
           }
           renderStream();
           renderGraph();
         }
       };
+    }
+
+
+    // Hover Tooltip Engine
+    const tipEl = document.getElementById("ai-tooltip");
+    document.addEventListener("mousemove", (e) => {
+      const target = e.target.closest("[data-tip]");
+      if (!target) { tipEl.style.display = "none"; return; }
+      tipEl.textContent = target.getAttribute("data-tip");
+      tipEl.style.display = "block";
+      const x = Math.min(window.innerWidth - 310, e.clientX + 14);
+      const y = Math.min(window.innerHeight - 100, e.clientY + 14);
+      tipEl.style.left = x + "px";
+      tipEl.style.top = y + "px";
+    });
+
+    // Guided Interactive Tour
+    const TOUR_STEPS = [
+      {
+        sel: ".telemetry-bar",
+        title: "1. Telemetria & Worker Autônomo",
+        text: "Aqui você acompanha RAM livre, CPU, se o Ollama local está online e controla o Worker (robô que processa a fila em segundo plano).",
+      },
+      {
+        sel: "#symbiosis-svg",
+        title: "2. Simbiose Neural em Tempo Real",
+        text: "O núcleo central (Orquestrador) delega missões para os 12 squads ao redor. Quando uma mente está trabalhando, partículas de luz viajam pelas conexões.",
+      },
+      {
+        sel: "#stream-list",
+        title: "3. Fluxo Cognitivo ao Vivo",
+        text: "Mostra cada passo em tempo real: roteamento, busca no RAG (279+ artigos), inferência do modelo e revisão cruzada entre squads.",
+      },
+      {
+        sel: ".tabs",
+        title: "4. Abas Organizadas",
+        text: "Separe o que está na fila ('Nova Missão & Fila') do que já terminou ('Missões Concluídas'), além de abrir arquivos em 'Entregáveis' e buscar no 'RAG'.",
+      },
+      {
+        sel: "#obj",
+        title: "5. Criar & Executar ou Rodar Tudo",
+        text: "Digite o objetivo, escolha opcionalmente o squad ou provedor (Ollama, OpenAI, Gemini, Claude) e clique em 'Criar & Executar Agora' ou 'Executar Tudo na Fila'.",
+      },
+    ];
+    let TOUR_IDX = 0;
+
+    function renderTour() {
+      document.querySelectorAll(".tour-focus").forEach(el => el.classList.remove("tour-focus"));
+      const step = TOUR_STEPS[TOUR_IDX];
+      document.getElementById("tour-title").textContent = step.title;
+      document.getElementById("tour-text").textContent = step.text;
+      document.getElementById("tour-step-ind").textContent = `${TOUR_IDX + 1}/${TOUR_STEPS.length}`;
+      const target = document.querySelector(step.sel);
+      if (target) {
+        target.classList.add("tour-focus");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+    function startTour() {
+      TOUR_IDX = 0;
+      document.getElementById("tour-box").style.display = "block";
+      renderTour();
+    }
+    function nextTour() {
+      if (TOUR_IDX < TOUR_STEPS.length - 1) { TOUR_IDX++; renderTour(); } else { endTour(); }
+    }
+    function prevTour() {
+      if (TOUR_IDX > 0) { TOUR_IDX--; renderTour(); }
+    }
+    function endTour() {
+      document.getElementById("tour-box").style.display = "none";
+      document.querySelectorAll(".tour-focus").forEach(el => el.classList.remove("tour-focus"));
     }
 
     refreshAll();
