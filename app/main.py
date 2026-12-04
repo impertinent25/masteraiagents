@@ -4,6 +4,7 @@ from typing import Optional
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.openapi.docs import get_swagger_ui_html
 from .orchestrator import DELIVERABLES_DIR
 from .events import bus
 from .llm import configured_providers
@@ -61,7 +62,72 @@ async def lifespan(app: FastAPI):
         await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="1.2.0", lifespan=lifespan)
+OPENAPI_TAGS = [
+    {"name": "Squads & Missões", "description": "Criação, roteamento automático entre os 12 squads, execução, aprovação humana (HITL) e revisão cruzada."},
+    {"name": "Antigravity & Segundo Cérebro", "description": "Integração com projetos/skills do Antigravity, sincronização com o Obsidian e handoff em 2 estágios."},
+    {"name": "Fila & Worker Autônomo", "description": "Controle da fila prioritária persistente em SQLite e do worker em segundo plano."},
+    {"name": "RAG, Memória & Pesquisa", "description": "Base de conhecimento FTS5, memória episódica/procedural e coleta científica no arXiv/OpenAlex."},
+    {"name": "Entregáveis & Eventos SSE", "description": "Arquivos gerados em deliverables/ e stream de eventos em tempo real (SSE)."},
+    {"name": "Sistema & Saúde", "description": "Status da API, provedores LLM configurados, telemetria de RAM/CPU e relatórios."},
+]
+
+API_DESCRIPTION = """
+### Painel REST do MASTER AI — Orquestrador Local Multi-Squad
+Use os grupos abaixo para criar missões, disparar execuções nos **12 squads**, enviar handoffs para **Antigravity / Claude**, consultar o **RAG (675+ fontes)** e monitorar **RAM/CPU**.
+
+- **Dashboard Visual:** [http://127.0.0.1:8000/](/)
+- **Dica:** Clique em qualquer endpoint → **Execute** para testar diretamente no navegador.
+"""
+
+app = FastAPI(
+    title="MASTER AI — API & Orquestrador",
+    description=API_DESCRIPTION,
+    version="1.2.0",
+    openapi_tags=OPENAPI_TAGS,
+    docs_url=None,
+    lifespan=lifespan,
+)
+
+
+@app.get("/docs", include_in_schema=False)
+def custom_swagger_ui():
+    resp = get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title="MASTER AI — Documentação Interativa da API",
+        swagger_ui_parameters={
+            "docExpansion": "list",
+            "defaultModelsExpandDepth": -1,
+            "filter": True,
+            "tryItOutEnabled": True,
+        },
+    )
+    dark_css = """
+    <style>
+      body { background: #03050a !important; color: #f1f5f9 !important; font-family: Inter, system-ui, sans-serif !important; }
+      .swagger-ui { color: #f1f5f9 !important; }
+      .swagger-ui .topbar { background: #070b14 !important; border-bottom: 1px solid rgba(56,189,248,0.28); }
+      .swagger-ui .info .title, .swagger-ui .info h1, .swagger-ui .info h2, .swagger-ui .info h3 { color: #38bdf8 !important; }
+      .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .opblock-description-wrapper p,
+      .swagger-ui .opblock-external-docs-wrapper p, .swagger-ui .opblock-title_normal p,
+      .swagger-ui table thead tr th, .swagger-ui table thead tr td, .swagger-ui .parameter__name,
+      .swagger-ui .parameter__type, .swagger-ui .response-col_status, .swagger-ui .response-col_description,
+      .swagger-ui .opblock-summary-description, .swagger-ui .opblock-tag { color: #e2e8f0 !important; }
+      .swagger-ui .opblock-tag { border-bottom: 1px solid rgba(255,255,255,0.10) !important; background: rgba(13,18,30,0.75); border-radius: 10px; padding: 10px 14px !important; margin-top: 12px; }
+      .swagger-ui .opblock-tag small { color: #9fb0c9 !important; font-size: 13px !important; }
+      .swagger-ui .opblock { background: #0b1120 !important; border: 1px solid rgba(255,255,255,0.10) !important; border-radius: 10px !important; }
+      .swagger-ui .opblock .opblock-summary-path { color: #f8fafc !important; }
+      .swagger-ui .opblock-section-header { background: #0f172a !important; }
+      .swagger-ui input, .swagger-ui textarea, .swagger-ui select { background: #060a14 !important; color: #f8fafc !important; border: 1px solid rgba(56,189,248,0.35) !important; border-radius: 6px; }
+      .swagger-ui .filter-container input { padding: 8px 12px !important; }
+      .swagger-ui .btn.execute { background: #38bdf8 !important; color: #03050a !important; border-color: #38bdf8 !important; font-weight: 700; }
+      .swagger-ui .btn.try-out__btn, .swagger-ui .btn.cancel { color: #e2e8f0 !important; border-color: rgba(255,255,255,0.25) !important; }
+      .swagger-ui .scheme-container { background: #070b14 !important; box-shadow: none !important; border-bottom: 1px solid rgba(255,255,255,0.08); }
+      .swagger-ui svg { fill: #9fb0c9 !important; }
+      .swagger-ui .markdown code, .swagger-ui pre { background: #02040a !important; color: #34d399 !important; }
+    </style>
+    """
+    html = resp.body.decode("utf-8").replace("</head>", dark_css + "\n</head>", 1)
+    return HTMLResponse(html)
 
 
 class MissionCreate(BaseModel):
@@ -83,22 +149,22 @@ class ApprovalRequest(BaseModel):
 DASHBOARD_HTML = Path(__file__).resolve().parent / "static" / "index.html"
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def dashboard():
     return DASHBOARD_HTML.read_text(encoding="utf-8")
 
 
-@app.get("/health")
+@app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
     return {"status": "ok", "service": settings.app_name, "version": "1.2.0"}
 
 
-@app.get("/squads")
+@app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
 def squads():
     return public_squads()
 
 
-@app.post("/missions")
+@app.post("/missions", tags=["Squads & Missões"], summary="Cria uma nova missão e roteia para o squad ideal")
 def create_mission(payload: MissionCreate, session: Session = Depends(get_session)):
     if payload.depends_on_id is not None and not get_mission(session, payload.depends_on_id):
         raise HTTPException(404, f"Missão dependente #{payload.depends_on_id} não encontrada")
@@ -132,12 +198,12 @@ def create_mission(payload: MissionCreate, session: Session = Depends(get_sessio
     return mission
 
 
-@app.get("/missions")
+@app.get("/missions", tags=["Squads & Missões"], summary="Lista todas as missões registradas")
 def missions(session: Session = Depends(get_session)):
     return list_missions(session)
 
 
-@app.get("/missions/{mission_id}")
+@app.get("/missions/{mission_id}", tags=["Squads & Missões"], summary="Detalha missão, etapas e trilha de auditoria")
 def mission_detail(mission_id: int, session: Session = Depends(get_session)):
     mission = get_mission(session, mission_id)
     if not mission:
@@ -147,7 +213,7 @@ def mission_detail(mission_id: int, session: Session = Depends(get_session)):
     return {"mission": mission, "steps": steps, "audit": events}
 
 
-@app.post("/missions/{mission_id}/run")
+@app.post("/missions/{mission_id}/run", tags=["Squads & Missões"], summary="Executa uma missão usando o orquestrador")
 async def execute_mission(mission_id: int, session: Session = Depends(get_session)):
     mission = get_mission(session, mission_id)
     if not mission:
@@ -160,7 +226,7 @@ async def execute_mission(mission_id: int, session: Session = Depends(get_sessio
     return {"mission": mission, "execution": outcome}
 
 
-@app.post("/missions/{mission_id}/approve")
+@app.post("/missions/{mission_id}/approve", tags=["Squads & Missões"], summary="Aprova manualmente missão de risco high/critical (HITL)")
 def approve_mission(mission_id: int, payload: Optional[ApprovalRequest] = None, session: Session = Depends(get_session)):
     mission = get_mission(session, mission_id)
     if not mission:
@@ -178,7 +244,7 @@ def approve_mission(mission_id: int, payload: Optional[ApprovalRequest] = None, 
     return mission
 
 
-@app.post("/missions/{mission_id}/review")
+@app.post("/missions/{mission_id}/review", tags=["Squads & Missões"], summary="Executa revisão cruzada por outro squad")
 async def review_mission(mission_id: int, session: Session = Depends(get_session)):
     mission = get_mission(session, mission_id)
     if not mission:
@@ -191,7 +257,7 @@ async def review_mission(mission_id: int, session: Session = Depends(get_session
     return {"mission": mission, "review": review_outcome}
 
 
-@app.get("/queue")
+@app.get("/queue", tags=["Fila & Worker Autônomo"], summary="Lista missões pendentes na fila prioritária")
 def queue_status(session: Session = Depends(get_session)):
     queued = session.exec(select(Mission).where(Mission.status == "queued").order_by(Mission.id.asc())).all()
     next_mission = get_next_eligible_mission(session)
@@ -202,7 +268,7 @@ def queue_status(session: Session = Depends(get_session)):
     }
 
 
-@app.post("/queue/next")
+@app.post("/queue/next", tags=["Fila & Worker Autônomo"], summary="Processa a próxima missão elegível da fila")
 async def process_next_in_queue(session: Session = Depends(get_session)):
     mission = get_next_eligible_mission(session)
     if not mission:
@@ -214,7 +280,7 @@ async def process_next_in_queue(session: Session = Depends(get_session)):
     session.refresh(mission)
     return {"processed": True, "mission": mission, "execution": outcome}
 
-@app.post("/queue/run-all")
+@app.post("/queue/run-all", tags=["Fila & Worker Autônomo"], summary="Executa em sequência todas as missões elegíveis")
 async def process_all_in_queue(limit: int = 10, session: Session = Depends(get_session)):
     processed = []
     stopped_reason = None
@@ -267,7 +333,7 @@ class ProceduralCreate(BaseModel):
     checklist: str = Field(min_length=10, max_length=8000)
 
 
-@app.post("/knowledge")
+@app.post("/knowledge", tags=["RAG, Memória & Pesquisa"], summary="Adiciona item manualmente à base de conhecimento")
 def create_knowledge(payload: KnowledgeCreate, session: Session = Depends(get_session)):
     if payload.source_type not in SOURCE_TYPES:
         raise HTTPException(400, f"source_type inválido. Use: {sorted(SOURCE_TYPES)}")
@@ -291,7 +357,7 @@ def create_knowledge(payload: KnowledgeCreate, session: Session = Depends(get_se
     return saved
 
 
-@app.post("/knowledge/ingest-file")
+@app.post("/knowledge/ingest-file", tags=["RAG, Memória & Pesquisa"], summary="Ingere arquivo local seguro na base FTS5")
 def ingest_workspace_file(payload: FileIngestRequest, session: Session = Depends(get_session)):
     try:
         target = resolve_safe_workspace_file(payload.rel_path)
@@ -322,7 +388,7 @@ def ingest_workspace_file(payload: FileIngestRequest, session: Session = Depends
     return {"rel_path": payload.rel_path, "chunks_ingested": len(created_ids), "item_ids": created_ids}
 
 
-@app.get("/knowledge/search")
+@app.get("/knowledge/search", tags=["RAG, Memória & Pesquisa"], summary="Busca citações e trechos no RAG (FTS5)")
 def knowledge_search(
     q: str,
     squad_id: Optional[str] = None,
@@ -334,7 +400,7 @@ def knowledge_search(
     return {"query": q, "count": len(results), "results": results}
 
 
-@app.post("/knowledge/{item_id}/validate")
+@app.post("/knowledge/{item_id}/validate", tags=["RAG, Memória & Pesquisa"], summary="Valida conhecimento antes de promover para collective")
 def validate_knowledge(item_id: int, payload: KnowledgeValidateRequest, session: Session = Depends(get_session)):
     item = session.get(KnowledgeItem, item_id)
     if not item:
@@ -354,7 +420,7 @@ def validate_knowledge(item_id: int, payload: KnowledgeValidateRequest, session:
     return updated
 
 
-@app.get("/memory/episodic")
+@app.get("/memory/episodic", tags=["RAG, Memória & Pesquisa"], summary="Lista memórias episódicas de execuções")
 def list_episodic_memory(squad_id: Optional[str] = None, limit: int = 20, session: Session = Depends(get_session)):
     stmt = select(EpisodicMemory)
     if squad_id:
@@ -363,7 +429,7 @@ def list_episodic_memory(squad_id: Optional[str] = None, limit: int = 20, sessio
     return rows
 
 
-@app.post("/memory/procedural")
+@app.post("/memory/procedural", tags=["RAG, Memória & Pesquisa"], summary="Registra procedimento reutilizável")
 def create_procedural_memory(payload: ProceduralCreate, session: Session = Depends(get_session)):
     if not get_squad(payload.squad_id):
         raise HTTPException(400, f"Squad inválido: {payload.squad_id}")
@@ -376,7 +442,7 @@ def create_procedural_memory(payload: ProceduralCreate, session: Session = Depen
     return proc
 
 
-@app.get("/memory/procedural")
+@app.get("/memory/procedural", tags=["RAG, Memória & Pesquisa"], summary="Lista procedimentos salvos")
 def list_procedural_memory(squad_id: Optional[str] = None, session: Session = Depends(get_session)):
     stmt = select(ProceduralMemory)
     if squad_id:
@@ -392,17 +458,17 @@ class ResearchDiscoverRequest(BaseModel):
     ingest: bool = True
 
 
-@app.get("/research/plans")
+@app.get("/research/plans", tags=["RAG, Memória & Pesquisa"], summary="Lista os 12 planos de pesquisa científica")
 def research_plans():
     return {"total_domains": len(RESEARCH_PLANS), "plans": RESEARCH_PLANS}
 
 
-@app.get("/research/coverage")
+@app.get("/research/coverage", tags=["RAG, Memória & Pesquisa"], summary="Mostra cobertura de artigos por squad")
 def research_coverage(session: Session = Depends(get_session)):
     return compute_research_coverage(session, target_per_domain=10)
 
 
-@app.post("/research/discover")
+@app.post("/research/discover", tags=["RAG, Memória & Pesquisa"], summary="Coleta novos artigos no arXiv e OpenAlex")
 async def research_discover(payload: ResearchDiscoverRequest, session: Session = Depends(get_session)):
     if not get_squad(payload.squad_id):
         raise HTTPException(400, f"Squad inválido: {payload.squad_id}")
@@ -442,7 +508,7 @@ class WorkerStartRequest(BaseModel):
     interval_seconds: Optional[int] = Field(default=None, ge=5, le=3600)
 
 
-@app.get("/system/resources")
+@app.get("/system/resources", tags=["Sistema & Saúde"], summary="Telemetria atual de RAM, CPU, Ollama e Worker")
 async def system_resources():
     safe, reason, snap = can_run_llm_safely()
     ollama = await check_ollama_ready()
@@ -455,12 +521,12 @@ async def system_resources():
     }
 
 
-@app.get("/worker/status")
+@app.get("/worker/status", tags=["Fila & Worker Autônomo"], summary="Status atual do worker em segundo plano")
 def worker_status():
     return worker.status()
 
 
-@app.post("/worker/start")
+@app.post("/worker/start", tags=["Fila & Worker Autônomo"], summary="Inicia o worker automático")
 async def worker_start(payload: Optional[WorkerStartRequest] = None, session: Session = Depends(get_session)):
     interval = payload.interval_seconds if payload else None
     st = worker.start(interval)
@@ -468,19 +534,19 @@ async def worker_start(payload: Optional[WorkerStartRequest] = None, session: Se
     return st
 
 
-@app.post("/worker/stop")
+@app.post("/worker/stop", tags=["Fila & Worker Autônomo"], summary="Para o worker automático")
 async def worker_stop(session: Session = Depends(get_session)):
     st = await worker.stop()
     record_event(session, "worker_stopped", "Worker parado com segurança")
     return st
 
 
-@app.post("/worker/tick")
+@app.post("/worker/tick", tags=["Fila & Worker Autônomo"], summary="Executa um ciclo manual do worker")
 async def worker_tick():
     return await worker.run_once()
 
 
-@app.get("/reports/summary")
+@app.get("/reports/summary", tags=["Sistema & Saúde"], summary="Resumo consolidado de missões e saúde")
 def reports_summary(session: Session = Depends(get_session)):
     all_missions = list_missions(session)
     by_status: dict[str, int] = {}
@@ -506,12 +572,12 @@ def reports_summary(session: Session = Depends(get_session)):
     }
 
 
-@app.get("/events/recent")
+@app.get("/events/recent", tags=["Entregáveis & Eventos SSE"], summary="Últimos eventos do barramento cognitivo")
 def recent_events(limit: int = 40):
     return {"active_mind": bus.active_mind, "events": bus.recent(max(1, min(limit, 80)))}
 
 
-@app.get("/events/stream")
+@app.get("/events/stream", tags=["Entregáveis & Eventos SSE"], summary="Stream Server-Sent Events (SSE) em tempo real")
 async def stream_events():
     return StreamingResponse(
         bus.subscribe(),
@@ -520,7 +586,7 @@ async def stream_events():
     )
 
 
-@app.get("/deliverables")
+@app.get("/deliverables", tags=["Entregáveis & Eventos SSE"], summary="Lista entregáveis gerados em deliverables/")
 def list_deliverables():
     DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
     files = []
@@ -535,7 +601,7 @@ def list_deliverables():
     return {"count": len(files), "deliverables": files}
 
 
-@app.get("/deliverables/{filename}")
+@app.get("/deliverables/{filename}", tags=["Entregáveis & Eventos SSE"], summary="Abre o conteúdo de um entregável")
 def read_deliverable(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(403, "Nome de arquivo inválido.")
@@ -552,23 +618,23 @@ def read_deliverable(filename: str):
     return PlainTextResponse(content)
 
 
-@app.get("/providers")
+@app.get("/providers", tags=["Sistema & Saúde"], summary="Lista provedores LLM configurados no .env")
 def list_providers():
     return {"default": settings.llm_provider, "providers": configured_providers()}
 
 
-@app.post("/mcp")
+@app.post("/mcp", tags=["Antigravity & Segundo Cérebro"], summary="Endpoint HTTP JSON-RPC 2.0 do servidor MCP")
 async def mcp_http_endpoint(payload: dict):
     resp = await handle_jsonrpc(payload)
     return resp or {"ok": True}
 
 
-@app.get("/antigravity/status")
+@app.get("/antigravity/status", tags=["Antigravity & Segundo Cérebro"], summary="Lista projetos, skills e MCPs do Antigravity")
 def antigravity_status():
     return get_antigravity_status()
 
 
-@app.post("/antigravity/sync-brain")
+@app.post("/antigravity/sync-brain", tags=["Antigravity & Segundo Cérebro"], summary="Reindexa todas as notas do Segundo Cérebro (Obsidian)")
 def antigravity_sync_brain():
     import sys
     brain_dir = Path.home() / ".segundo-cerebro"
@@ -585,7 +651,7 @@ class DispatchRequest(BaseModel):
     launch: bool = True
 
 
-@app.post("/missions/{mission_id}/dispatch")
+@app.post("/missions/{mission_id}/dispatch", tags=["Antigravity & Segundo Cérebro"], summary="Envia handoff da missão para Antigravity ou Claude")
 async def dispatch_mission(mission_id: int, payload: DispatchRequest, session: Session = Depends(get_session)):
     mission = get_mission(session, mission_id)
     if not mission:

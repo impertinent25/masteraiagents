@@ -12,10 +12,10 @@
       --bg: #03050a;
       --glass: rgba(13, 18, 30, 0.68);
       --glass-strong: rgba(15, 21, 36, 0.88);
-      --border: rgba(255, 255, 255, 0.08);
-      --border-hi: rgba(56, 189, 248, 0.45);
-      --text: #f1f5f9;
-      --muted: #8b9bb4;
+      --border: rgba(255, 255, 255, 0.10);
+      --border-hi: rgba(56, 189, 248, 0.50);
+      --text: #f8fafc;
+      --muted: #9fb0c9;
       --cyan: #38bdf8;
       --amber: #f59e0b;
       --emerald: #10b981;
@@ -38,7 +38,8 @@
     }
 
     /* App Shell */
-    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 72px 1fr 370px; grid-template-rows: 58px 1fr; height: 100vh; }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 82px 1fr 360px; grid-template-rows: 58px 1fr; height: 100vh; }
     @media (max-width: 1120px) { .app { grid-template-columns: 64px 1fr; } .right-rail { display: none; } }
 
     /* Top Minimal Glass Bar */
@@ -76,10 +77,12 @@
       display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px;
     }
     .dock-btn {
-      position: relative; width: 46px; height: 46px; border-radius: 13px; border: 1px solid transparent;
-      background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+      position: relative; width: 64px; padding: 7px 4px; border-radius: 13px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
       transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
+    .dock-lbl { font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px; line-height: 1; }
     .dock-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); transform: translateY(-1px); }
     .dock-btn.active { background: rgba(56,189,248,0.14); color: var(--cyan); border-color: rgba(56,189,248,0.4); box-shadow: 0 0 20px rgba(56,189,248,0.15); }
     .dock-badge {
@@ -243,29 +246,29 @@
     </header>
 
     <nav class="dock">
-      <button class="dock-btn active" data-view="canvas" data-tip="Constelação 2026: arraste, dê zoom com o scroll e clique nos 12 squads." onclick="switchView('canvas', this)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/><path d="M10.2 10.2 6.5 6.5M13.8 10.2 17.5 6.5M10.2 13.8 6.5 17.5M13.8 13.8 17.5 17.5"/></svg>
+      <button class="dock-btn active" aria-label="Rede Neural" data-view="canvas" data-tip="Constelação 2026: arraste, dê zoom com o scroll e clique nos 12 squads." onclick="switchView('canvas', this)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/><path d="M10.2 10.2 6.5 6.5M13.8 10.2 17.5 6.5M10.2 13.8 6.5 17.5M13.8 13.8 17.5 17.5"/></svg><span class="dock-lbl">Rede</span>
       </button>
       <button class="dock-btn" data-view="queue" data-tip="Missões na fila ou aguardando sua aprovação humana." onclick="switchView('queue', this)">
         <span class="dock-badge mono" id="cnt-active">0</span>
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="dock-lbl">Fila</span>
       </button>
       <button class="dock-btn" data-view="done" data-tip="Missões Concluídas: filtre, abra e copie qualquer resultado em 1 clique." onclick="switchView('done', this)">
         <span class="dock-badge mono" style="background:var(--emerald);" id="cnt-done">0</span>
-        <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span class="dock-lbl">Feitas</span>
       </button>
       <button class="dock-btn" data-view="deliverables" data-tip="Entregáveis salvos como arquivos reais (.md e .html) em deliverables/." onclick="switchView('deliverables', this)">
         <span class="dock-badge mono" style="background:var(--amber);" id="cnt-deliv">0</span>
-        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span class="dock-lbl">Arquivos</span>
       </button>
       <button class="dock-btn" data-view="rag" data-tip="RAG & Ciência: busque nos 279+ artigos ou colete novos no arXiv/OpenAlex." onclick="switchView('rag', this)">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="dock-lbl">RAG</span>
       </button>
       <button class="dock-btn" data-view="squads" data-tip="Inspecione os 12 Squads especializados, líderes e ferramentas." onclick="switchView('squads', this)">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg><span class="dock-lbl">Squads</span>
       </button>
       <button class="dock-btn" data-view="antigravity" data-tip="Antigravity Hub: projetos, skills (Xquads) e MCPs integrados." onclick="switchView('antigravity', this)">
-        <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span class="dock-lbl">Antigravity</span>
       </button>
     </nav>
 
@@ -280,6 +283,27 @@
           <button class="btn btn-ghost" style="pointer-events:auto;padding:5px 11px;font-size:11.5px;border-radius:999px;" onclick="resetView()">Centralizar</button>
         </div>
         <canvas id="symbiosis-canvas"></canvas>
+        <div id="fui-console" style="position:absolute;bottom:14px;left:14px;width:235px;padding:10px 12px;border-radius:12px;background:rgba(4,8,18,0.78);backdrop-filter:blur(14px);border:1px solid rgba(56,189,248,0.28);pointer-events:none;font-family:var(--mono);font-size:10px;color:#9fb0c9;box-shadow:0 0 24px rgba(56,189,248,0.10);">
+          <div style="display:flex;justify-content:space-between;align-items:center;color:var(--cyan);font-weight:700;margin-bottom:6px;letter-spacing:0.6px;">
+            <span>SYS.TELEMETRY // FUI</span><span style="color:var(--emerald);">● SYNC</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-bottom:6px;">
+            <div>CORES: <b style="color:#f8fafc;">12+2</b></div>
+            <div>RAG: <b id="fui-rag" style="color:var(--violet);">--</b></div>
+            <div>RAM: <b id="fui-ram" style="color:var(--cyan);">--</b></div>
+            <div>CPU: <b id="fui-cpu" style="color:var(--amber);">--</b></div>
+          </div>
+          <div style="height:22px;display:flex;align-items:flex-end;gap:3px;border-top:1px solid rgba(255,255,255,0.08);padding-top:6px;" id="fui-bars">
+            <span style="flex:1;height:45%;background:var(--cyan);opacity:0.75;border-radius:2px;"></span>
+            <span style="flex:1;height:80%;background:var(--amber);opacity:0.85;border-radius:2px;"></span>
+            <span style="flex:1;height:55%;background:var(--emerald);opacity:0.8;border-radius:2px;"></span>
+            <span style="flex:1;height:92%;background:var(--cyan);opacity:0.9;border-radius:2px;"></span>
+            <span style="flex:1;height:60%;background:var(--violet);opacity:0.8;border-radius:2px;"></span>
+            <span style="flex:1;height:75%;background:var(--amber);opacity:0.85;border-radius:2px;"></span>
+            <span style="flex:1;height:40%;background:var(--cyan);opacity:0.7;border-radius:2px;"></span>
+            <span style="flex:1;height:88%;background:var(--emerald);opacity:0.9;border-radius:2px;"></span>
+          </div>
+        </div>
       </section>
 
       <!-- VIEW 2: ACTIVE QUEUE -->
@@ -338,9 +362,17 @@
       <section id="view-antigravity" class="view">
         <div class="section-head">
           <h2>Antigravity Hub Integrado</h2>
-          <button class="btn btn-primary" onclick="syncSecondBrain()">Reindexar Segundo Cérebro</button>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input id="ag-skill-filter" class="search-input" style="max-width:220px;padding:6px 11px;font-size:12px;" placeholder="Filtrar skills/Xquads..." oninput="renderAgSkills()" />
+            <button class="btn btn-primary" onclick="syncSecondBrain()">Reindexar Segundo Cérebro</button>
+          </div>
         </div>
-        <div id="ag-summary" class="mono" style="font-size:12px;color:var(--muted);margin-bottom:14px;">Carregando ecossistema Antigravity...</div>
+        <div class="glass-card" style="margin-bottom:14px;border-color:rgba(56,189,248,0.35);background:linear-gradient(135deg,rgba(56,189,248,0.08),rgba(167,139,250,0.06));">
+          <div style="font-size:12.5px;line-height:1.5;">
+            <b style="color:var(--cyan);">Fluxo Simbiótico 2 Estágios:</b> Escolha um projeto abaixo ou selecione <b>MASTER AI → Antigravity / Claude</b> na barra inferior. Os <b>12 Squads</b> planejam primeiro e depois enviam o handoff direto para o workspace.
+          </div>
+          <div id="ag-summary" class="mono" style="font-size:11.5px;color:var(--muted);margin-top:6px;">Carregando ecossistema Antigravity...</div>
+        </div>
         <h3 style="font-size:13px;color:var(--cyan);margin:14px 0 8px;">Projetos do Antigravity</h3>
         <div id="ag-projects" class="bento-grid" style="margin-bottom:16px;"></div>
         <h3 style="font-size:13px;color:var(--amber);margin:14px 0 8px;">Servidores MCP Conectados</h3>
@@ -352,6 +384,10 @@
       <!-- FLOATING 2026 OMNIBAR -->
       <div class="omnibar-wrap">
         <div class="omnibar">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <span id="pipeline-badge" class="badge b-info mono" style="font-size:10.5px;">Fluxo: 1º Squads MASTER AI</span>
+            <span style="font-size:11px;color:var(--muted);">Enter: executar • Shift+Enter: nova linha</span>
+          </div>
           <textarea id="obj" class="omni-input" rows="1" placeholder="Peça qualquer coisa ao MASTER AI... (Enter para executar agora, Shift+Enter para quebrar linha)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();createMission(true);}"></textarea>
           <div class="omni-controls">
             <div class="omni-selects">
@@ -362,7 +398,7 @@
                 <option value="gemini">Gemini (.env)</option>
                 <option value="anthropic">Claude (.env)</option>
               </select>
-              <select id="m-executor" class="mini-sel" data-tip="1º Squads do MASTER AI planejam; depois direciona para Antigravity ou Claude.">
+              <select id="m-executor" class="mini-sel" onchange="updatePipelineBadge()" data-tip="1º Squads do MASTER AI planejam; depois direciona para Antigravity ou Claude.">
                 <option value="master_ai">Destino: Só MASTER AI</option>
                 <option value="antigravity">MASTER AI → Antigravity</option>
                 <option value="claude">MASTER AI → Claude</option>
@@ -445,6 +481,24 @@
       if (id === "canvas" && SQUADS.length) buildConstellation();
     }
 
+    function updatePipelineBadge() {
+      const val = document.getElementById("m-executor").value;
+      const el = document.getElementById("pipeline-badge");
+      if (!el) return;
+      if (val === "antigravity") el.textContent = "Fluxo: 1º Squads MASTER AI → 2º Antigravity";
+      else if (val === "claude") el.textContent = "Fluxo: 1º Squads MASTER AI → 2º Claude";
+      else el.textContent = "Fluxo: 1º Squads MASTER AI";
+    }
+    function renderAgSkills() {
+      const q = (document.getElementById("ag-skill-filter")?.value || "").trim().toLowerCase();
+      const list = (window._AG_SKILLS || []).filter(s => !q || s.name.toLowerCase().includes(q) || (s.description || "").toLowerCase().includes(q));
+      const box = document.getElementById("ag-skills");
+      if (box) box.innerHTML = list.length ? list.map(s => `
+        <div class="glass-card" style="padding:10px 14px;">
+          <b class="mono" style="font-size:12px;color:var(--emerald);">${esc(s.name)}</b>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(s.description || "Skill ativa no Antigravity")}</div>
+        </div>`).join("") : `<div style="color:var(--muted);">Nenhuma skill encontrada.</div>`;
+    }
     function useAgProject(name) {
       const el = document.getElementById("obj");
       el.value = `No projeto ${name} (Antigravity): `;
@@ -474,11 +528,8 @@
             <b class="mono" style="font-size:12.5px;">${esc(m.name)}</b>
             <span class="badge b-ok mono">${esc(m.transport)}</span>
           </div>`).join("");
-        document.getElementById("ag-skills").innerHTML = ag.skills.map(s => `
-          <div class="glass-card" style="padding:10px 14px;">
-            <b class="mono" style="font-size:12px;color:var(--cyan);">${esc(s.name)}</b>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(s.description || "Skill ativa no Antigravity")}</div>
-          </div>`).join("");
+        window._AG_SKILLS = ag.skills || [];
+        renderAgSkills();
       } catch (e) {}
     }
     async function dispatchMission(id, target) {
@@ -509,27 +560,137 @@
 
     function resetView() { CAM = { x: 0, y: 0, zoom: 1 }; }
 
+    let SHOCKWAVES = [];
+    function spawnShockwave(x, y, color = "#38bdf8") {
+      SHOCKWAVES.push({ x, y, r: 6, maxR: 72, alpha: 0.9, color });
+    }
+
+    function tracePoints(ax, ay, bx, by) {
+      const dx = bx - ax, dy = by - ay;
+      if (Math.abs(dx) < 8 || Math.abs(dy) < 8) return [{ x: ax, y: ay }, { x: bx, y: by }];
+      const midX = ax + dx * 0.55;
+      const chamfer = Math.min(Math.abs(dx) * 0.28, Math.abs(dy) * 0.45, 36);
+      const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+      return [
+        { x: ax, y: ay },
+        { x: midX - sx * chamfer * 0.5, y: ay },
+        { x: midX + sx * chamfer * 0.5, y: ay + sy * chamfer },
+        { x: midX + sx * chamfer * 0.5, y: by },
+        { x: bx, y: by }
+      ];
+    }
+
+    function pointOnPolyline(pts, t) {
+      if (pts.length < 2) return pts[0] || { x: 0, y: 0 };
+      let total = 0;
+      const segs = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        segs.push(len);
+        total += len;
+      }
+      let target = (t % 1) * (total || 1);
+      for (let i = 0; i < segs.length; i++) {
+        if (target <= segs[i] || i === segs.length - 1) {
+          const frac = segs[i] ? target / segs[i] : 0;
+          return {
+            x: pts[i].x + (pts[i + 1].x - pts[i].x) * frac,
+            y: pts[i].y + (pts[i + 1].y - pts[i].y) * frac
+          };
+        }
+        target -= segs[i];
+      }
+      return pts[pts.length - 1];
+    }
+
+    const AMBIENT_PARTICLES = Array.from({ length: 85 }, (_, i) => ({
+      x: Math.cos(i * 2.39996) * (130 + (i % 10) * 46),
+      y: Math.sin(i * 2.39996) * (85 + (i % 8) * 38),
+      r: 0.7 + (i % 3) * 0.6,
+      phase: i * 0.45,
+      color: i % 5 === 0 ? "#f97316" : (i % 2 === 0 ? "#38bdf8" : "#34d399"),
+    }));
+
+    const PLASMA_ARCS = Array.from({ length: 14 }, (_, i) => ({
+      a1: (i / 14) * Math.PI * 2,
+      a2: ((i + 3) / 14) * Math.PI * 2,
+      spd: 0.5 + (i % 4) * 0.25,
+      phase: i * 0.9,
+    }));
+
+    const SQUAD_TELEMETRY = {
+      ai_llm: ["MODEL: QWEN2.5:7B", "CTX: 4096 // Q4_K_M"],
+      apis_prompting: ["AUTH: .ENV VAULT", "PROMPT: STRUCTURED"],
+      mcp: ["PROTO: JSON-RPC 2.0", "TOOLS: 7 ACTIVE"],
+      agents: ["LOOP: REACT-SYNC", "LOCK: 1-LLM SAFE"],
+      ux_ui: ["HUD: BIO-NEURAL", "FPS: 60 // WCAG-AA"],
+      devops_aiops: ["HEALTH: OK // PORT 8000", "WORKER: READY"],
+      project_management: ["SYNC: OBSIDIAN FTS5", "INDEX: AUTO"],
+      architecture: ["DB: SQLITE WAL", "BUS: SSE LIVE"],
+      data_finetuning: ["RAG: 675+ SOURCES", "ARXIV // OPENALEX"],
+      security_governance: ["HITL: HIGH/CRIT", "ZERO-SECRETS"],
+      product_saas: ["DELIV: .MD / .HTML", "HANDOFF: READY"],
+      research_career: ["SCAN: SCIENTIFIC", "DEDUP: ACTIVE"],
+    };
+
     function buildConstellation() {
       const w = canvas.clientWidth || 720, h = canvas.clientHeight || 560;
       canvas.width = w * window.devicePixelRatio; canvas.height = h * window.devicePixelRatio;
       ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
-      const cx = 0, cy = -24;
-      GRAPH_NODES = [{ id: "orchestrator", label: "MASTER", x: cx, y: cy, baseX: cx, baseY: cy, r: 22, color: "#f59e0b", tip: "Cérebro Central: roteia, prioriza e sincroniza os 12 squads." }];
+      const cx = 0, cy = -10;
+      GRAPH_NODES = [
+        { id: "orchestrator", label: "MASTER AI", x: cx, y: cy, baseX: cx, baseY: cy, r: 38, color: "#f59e0b", tip: "Reator Central MASTER AI: roteia os 12 squads e sincroniza Obsidian + Antigravity." },
+      ];
       GRAPH_EDGES = [];
-      const rx = Math.min(w * 0.34, 260), ry = Math.min(h * 0.30, 175);
+      const rx = Math.min(w * 0.37, 305), ry = Math.min(h * 0.35, 200);
       SQUADS.forEach((s, i) => {
         const ang = (i / Math.max(1, SQUADS.length)) * Math.PI * 2 - Math.PI / 2;
         const bx = cx + Math.cos(ang) * rx, by = cy + Math.sin(ang) * ry;
-        GRAPH_NODES.push({ id: s.id, label: SHORT_NAMES[s.id] || s.id, x: bx, y: by, baseX: bx, baseY: by, r: 11, color: "#38bdf8", phase: i * 0.7, tip: `${s.name} — Líder: ${s.leader}. Clique para ver detalhes.` });
-        GRAPH_EDGES.push({ a: "orchestrator", b: s.id });
+        const isRight = Math.cos(ang) > 0.15;
+        const edgeColor = isRight ? "#34d399" : "#38bdf8";
+        GRAPH_NODES.push({
+          id: s.id, label: SHORT_NAMES[s.id] || s.id, meta: SQUAD_TELEMETRY[s.id] || ["ONLINE"],
+          x: bx, y: by, baseX: bx, baseY: by, r: 12.5, color: "#0ea5e9", ringColor: edgeColor, ang, phase: i * 0.65,
+          tip: `${s.name} — Líder: ${s.leader}. Clique para filtrar.`
+        });
+        GRAPH_EDGES.push({ a: "orchestrator", b: s.id, speed: 0.25 + (i % 4) * 0.05, color: edgeColor, strands: 3 });
         if (s.review_squad_id) GRAPH_EDGES.push({ a: s.id, b: s.review_squad_id, subtle: true });
-        for (let k = 0; k < 3; k++) {
-          const satAng = ang + (k - 1) * 0.25, dist = 42 + (k % 2) * 16;
-          const sid = `mem_${s.id}_${k}`;
-          GRAPH_NODES.push({ id: sid, label: "", x: bx + Math.cos(satAng) * dist, y: by + Math.sin(satAng) * dist, baseX: bx + Math.cos(satAng) * dist, baseY: by + Math.sin(satAng) * dist, r: 3, color: "#a78bfa", phase: i + k * 1.4, tip: `Memória & Artigos (${s.name})` });
-          GRAPH_EDGES.push({ a: s.id, b: sid, subtle: true });
-        }
       });
+
+      const obsX = cx - rx * 0.43, obsY = cy - ry * 0.42;
+      const agX = cx + rx * 0.43, agY = cy - ry * 0.42;
+      GRAPH_NODES.push(
+        { id: "obsidian_brain", label: "OBSIDIAN", meta: ["2º CÉREBRO", "FTS5 SYNC"], x: obsX, y: obsY, baseX: obsX, baseY: obsY, r: 13.5, color: "#f97316", ringColor: "#fb923c", ang: -2.35, phase: 0.4, tip: "Segundo Cérebro (Obsidian FTS5): índices, decisões e aprendizados." },
+        { id: "antigravity_hub", label: "ANTIGRAVITY", meta: ["WORKSPACE", "HANDOFF"], x: agX, y: agY, baseX: agX, baseY: agY, r: 13.5, color: "#10b981", ringColor: "#34d399", ang: -0.78, phase: 1.8, tip: "Antigravity Hub: projetos, skills Xquads e execução." }
+      );
+      GRAPH_EDGES.push(
+        { a: "orchestrator", b: "obsidian_brain", speed: 0.42, color: "#f97316", strands: 2 },
+        { a: "orchestrator", b: "antigravity_hub", speed: 0.42, color: "#34d399", strands: 2 },
+        { a: "obsidian_brain", b: "research_career", subtle: true },
+        { a: "antigravity_hub", b: "apis_prompting", subtle: true }
+      );
+    }
+
+    function drawOrganicStrand(ax, ay, bx, by, offsetAmt, wavePhase) {
+      const dx = bx - ax, dy = by - ay;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const c1x = ax + dx * 0.32 + nx * offsetAmt + Math.sin(TICK * 1.4 + wavePhase) * 4;
+      const c1y = ay + dy * 0.32 + ny * offsetAmt + Math.cos(TICK * 1.2 + wavePhase) * 4;
+      const c2x = ax + dx * 0.68 - nx * offsetAmt * 0.85 + Math.cos(TICK * 1.3 + wavePhase) * 4;
+      const c2y = ay + dy * 0.68 - ny * offsetAmt * 0.85 + Math.sin(TICK * 1.1 + wavePhase) * 4;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, bx, by);
+      return { c1x, c1y, c2x, c2y };
+    }
+
+    function cubicPoint(ax, ay, c1x, c1y, c2x, c2y, bx, by, t) {
+      const u = 1 - t;
+      return {
+        x: u*u*u*ax + 3*u*u*t*c1x + 3*u*t*t*c2x + t*t*t*bx,
+        y: u*u*u*ay + 3*u*u*t*c1y + 3*u*t*t*c2y + t*t*t*by,
+      };
     }
 
     function animateConstellation() {
@@ -538,62 +699,228 @@
       ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
+      // Bioluminescent dual-hemisphere background (cyan-left, emerald-right)
+      const bgL = ctx.createRadialGradient(w * 0.25, h * 0.5, 20, w * 0.25, h * 0.5, w * 0.55);
+      bgL.addColorStop(0, "rgba(14, 165, 233, 0.10)");
+      bgL.addColorStop(1, "transparent");
+      ctx.fillStyle = bgL; ctx.fillRect(0, 0, w, h);
+
+      const bgR = ctx.createRadialGradient(w * 0.78, h * 0.5, 20, w * 0.78, h * 0.5, w * 0.55);
+      bgR.addColorStop(0, "rgba(16, 185, 129, 0.10)");
+      bgR.addColorStop(1, "transparent");
+      ctx.fillStyle = bgR; ctx.fillRect(0, 0, w, h);
+
       ctx.save();
       ctx.translate(w / 2 + CAM.x, h / 2 + CAM.y);
       ctx.scale(CAM.zoom, CAM.zoom);
 
+      // Ambient bokeh particles
+      AMBIENT_PARTICLES.forEach(p => {
+        const px = p.x + Math.sin(TICK * 0.35 + p.phase) * 7;
+        const py = p.y + Math.cos(TICK * 0.3 + p.phase) * 7;
+        ctx.beginPath();
+        ctx.arc(px, py, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = 0.20 + 0.18 * Math.sin(TICK + p.phase);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
       GRAPH_NODES.forEach(n => {
         if (n.id !== "orchestrator") {
-          n.x = n.baseX + Math.sin(TICK + (n.phase || 0)) * (n.r > 6 ? 3 : 4.5);
-          n.y = n.baseY + Math.cos(TICK * 0.85 + (n.phase || 0)) * (n.r > 6 ? 3 : 4.5);
+          n.x = n.baseX + Math.sin(TICK * 0.65 + (n.phase || 0)) * 2.0;
+          n.y = n.baseY + Math.cos(TICK * 0.55 + (n.phase || 0)) * 2.0;
         }
       });
+
       const byId = Object.fromEntries(GRAPH_NODES.map(n => [n.id, n]));
       const activeSrc = ACTIVE_MIND?.source, activeTgt = ACTIVE_MIND?.target;
+      const hovId = HOVER_NODE ? HOVER_NODE.id : null;
+      const connectedToHover = new Set();
+      if (hovId) {
+        connectedToHover.add(hovId);
+        GRAPH_EDGES.forEach(e => {
+          if (e.a === hovId) connectedToHover.add(e.b);
+          if (e.b === hovId) connectedToHover.add(e.a);
+        });
+      }
 
-      GRAPH_EDGES.forEach(e => {
+      // Draw braided organic bio-neural tendrils & glowing pulses
+      GRAPH_EDGES.forEach((e, idx) => {
         const na = byId[e.a], nb = byId[e.b]; if (!na || !nb) return;
         const isActive = (activeSrc === e.a && activeTgt === e.b) || (activeSrc === e.b && activeTgt === e.a);
-        const mx = (na.x + nb.x) / 2 + (nb.y - na.y) * 0.08;
-        const my = (na.y + nb.y) / 2 - (nb.x - na.x) * 0.08;
-        ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.quadraticCurveTo(mx, my, nb.x, nb.y);
-        ctx.strokeStyle = isActive ? "#10b981" : (e.subtle ? "rgba(167,139,250,0.12)" : "rgba(56,189,248,0.22)");
-        ctx.lineWidth = isActive ? 2.5 : (e.subtle ? 0.75 : 1.15);
-        ctx.stroke();
+        const isHovEdge = hovId && (e.a === hovId || e.b === hovId);
+        const dimmed = hovId && !isHovEdge && !isActive;
 
-        if (isActive) {
-          const t = (TICK * 0.75) % 1, p1 = byId[activeSrc], p2 = byId[activeTgt];
-          if (p1 && p2) {
-            const pmx = (p1.x + p2.x) / 2 + (p2.y - p1.y) * 0.08;
-            const pmy = (p1.y + p2.y) / 2 - (p2.x - p1.x) * 0.08;
-            const px = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * pmx + t * t * p2.x;
-            const py = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * pmy + t * t * p2.y;
-            ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2);
-            ctx.fillStyle = "#34d399"; ctx.shadowColor = "#34d399"; ctx.shadowBlur = 16; ctx.fill(); ctx.shadowBlur = 0;
+        ctx.save();
+        if (dimmed) ctx.globalAlpha = 0.14;
+
+        if (e.subtle) {
+          ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.lineTo(nb.x, nb.y);
+          ctx.strokeStyle = isActive ? "#34d399" : "rgba(148, 163, 184, 0.14)";
+          ctx.lineWidth = isActive ? 2 : 0.8;
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const strandCount = e.strands || 2;
+        const baseColor = isActive ? "#fef08a" : (e.color || "#38bdf8");
+        for (let s = 0; s < strandCount; s++) {
+          const offsetAmt = (s - (strandCount - 1) / 2) * 14;
+          const ctrl = drawOrganicStrand(na.x, na.y, nb.x, nb.y, offsetAmt, idx + s * 1.7);
+          ctx.strokeStyle = isActive ? "#34d399" : (s === 1 ? baseColor : baseColor + "66");
+          ctx.lineWidth = isActive ? (s === 1 ? 2.8 : 1.5) : (s === 1 ? 1.8 : 0.95);
+          if (s === 1 || isActive) {
+            ctx.shadowColor = baseColor;
+            ctx.shadowBlur = isActive ? 16 : 8;
+          }
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          if (s === 1 || isActive) {
+            const spd = isActive ? 0.95 : (e.speed || 0.28);
+            const t = (TICK * spd + idx * 0.19 + s * 0.3) % 1;
+            const pt = cubicPoint(na.x, na.y, ctrl.c1x, ctrl.c1y, ctrl.c2x, ctrl.c2y, nb.x, nb.y, t);
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, isActive ? 4.5 : 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.shadowColor = baseColor;
+            ctx.shadowBlur = isActive ? 20 : 12;
+            ctx.fill();
+            ctx.shadowBlur = 0;
           }
         }
+        ctx.restore();
       });
 
+      // Shockwaves
+      for (let i = SHOCKWAVES.length - 1; i >= 0; i--) {
+        const sw = SHOCKWAVES[i];
+        sw.r += 1.7; sw.alpha *= 0.94;
+        if (sw.r >= sw.maxR || sw.alpha < 0.04) { SHOCKWAVES.splice(i, 1); continue; }
+        ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.strokeStyle = sw.color; ctx.globalAlpha = sw.alpha; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Draw Nodes
       GRAPH_NODES.forEach(n => {
-        const isAct = activeSrc === n.id || activeTgt === n.id, isSel = SELECTED_SQUAD === n.id, isHov = HOVER_NODE && HOVER_NODE.id === n.id;
-        if (isAct || n.id === "orchestrator" || isHov) {
-          const grad = ctx.createRadialGradient(n.x, n.y, 1, n.x, n.y, n.r * 2.4);
-          grad.addColorStop(0, isAct ? "rgba(16,185,129,0.45)" : (n.id === "orchestrator" ? "rgba(245,158,11,0.4)" : "rgba(56,189,248,0.35)"));
+        const isAct = activeSrc === n.id || activeTgt === n.id;
+        const isSel = SELECTED_SQUAD === n.id;
+        const isHov = hovId === n.id;
+        const dimmed = hovId && !connectedToHover.has(n.id) && !isAct;
+
+        ctx.save();
+        if (dimmed) ctx.globalAlpha = 0.2;
+
+        if (n.id === "orchestrator") {
+          // Intense solar/amber plasma aura
+          const halo = ctx.createRadialGradient(n.x, n.y, 6, n.x, n.y, n.r * 2.7);
+          halo.addColorStop(0, "rgba(254, 240, 138, 0.92)");
+          halo.addColorStop(0.28, "rgba(245, 158, 11, 0.55)");
+          halo.addColorStop(0.65, "rgba(234, 88, 12, 0.18)");
+          halo.addColorStop(1, "transparent");
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 2.7, 0, Math.PI * 2); ctx.fillStyle = halo; ctx.fill();
+
+          // Concentric crisp reactor rings
+          [n.r + 9, n.r + 16, n.r + 24].forEach((rr, ri) => {
+            ctx.save();
+            ctx.translate(n.x, n.y);
+            ctx.rotate(TICK * (ri % 2 === 0 ? 0.35 : -0.45));
+            ctx.strokeStyle = ri === 0 ? "rgba(253, 224, 71, 0.85)" : (ri === 1 ? "rgba(251, 146, 60, 0.55)" : "rgba(56, 189, 248, 0.45)");
+            ctx.lineWidth = ri === 0 ? 1.8 : 1.1;
+            ctx.setLineDash(ri === 1 ? [14, 6] : [28, 8]);
+            ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          });
+
+          // Core sphere
+          const coreGrad = ctx.createRadialGradient(n.x - 8, n.y - 8, 2, n.x, n.y, n.r);
+          coreGrad.addColorStop(0, "#fffbeb");
+          coreGrad.addColorStop(0.4, "#fbbf24");
+          coreGrad.addColorStop(0.8, "#ea580c");
+          coreGrad.addColorStop(1, "#9a3412");
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r + Math.sin(TICK * 2.6) * 1.1, 0, Math.PI * 2);
+          ctx.fillStyle = coreGrad; ctx.fill();
+
+          // Internal turbulent plasma filaments
+          ctx.save();
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r - 2, 0, Math.PI * 2); ctx.clip();
+          PLASMA_ARCS.forEach(a => {
+            const p1x = n.x + Math.cos(a.a1 + TICK * a.spd) * (n.r * 0.72);
+            const p1y = n.y + Math.sin(a.a1 + TICK * a.spd) * (n.r * 0.72);
+            const p2x = n.x + Math.cos(a.a2 - TICK * a.spd) * (n.r * 0.72);
+            const p2y = n.y + Math.sin(a.a2 - TICK * a.spd) * (n.r * 0.72);
+            ctx.beginPath();
+            ctx.moveTo(p1x, p1y);
+            ctx.quadraticCurveTo(n.x + Math.sin(TICK * 2 + a.phase) * 12, n.y + Math.cos(TICK * 2 + a.phase) * 12, p2x, p2y);
+            ctx.strokeStyle = "rgba(255, 251, 235, 0.42)";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          });
+          ctx.restore();
+
+          // MASTER AI centered inside the reactor
+          ctx.font = "700 10.5px 'JetBrains Mono',monospace";
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = "#000000"; ctx.shadowBlur = 8;
+          ctx.textAlign = "center";
+          ctx.fillText("MASTER AI", n.x, n.y + 4);
+          ctx.shadowBlur = 0;
+        } else {
+          const rc = n.ringColor || n.color;
+          // Outer geodesic/mandala wireframe ring
+          ctx.save();
+          ctx.translate(n.x, n.y);
+          ctx.rotate(TICK * 0.25 + (n.phase || 0));
+          ctx.strokeStyle = isSel ? "#f59e0b" : (isAct ? "#34d399" : rc + "48");
+          ctx.lineWidth = isSel ? 1.8 : 0.9;
+          ctx.beginPath(); ctx.arc(0, 0, n.r + 12, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([3, 5]);
+          ctx.beginPath(); ctx.arc(0, 0, n.r + 7, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          // Bioluminescent disc
+          const grad = ctx.createRadialGradient(n.x, n.y, 1, n.x, n.y, n.r * 2.1);
+          grad.addColorStop(0, isAct ? "rgba(52,211,153,0.6)" : (n.color + "55"));
           grad.addColorStop(1, "transparent");
-          ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 2.4, 0, Math.PI * 2); ctx.fillStyle = grad; ctx.fill();
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 2.1, 0, Math.PI * 2); ctx.fillStyle = grad; ctx.fill();
+
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (isAct ? 2.2 : 0), 0, Math.PI * 2);
+          ctx.fillStyle = isAct ? "#10b981" : n.color;
+          ctx.fill();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = "#e0f2fe";
+          ctx.stroke();
+
+          // Label below node + telemetry cleanly aligned to the outer side
+          ctx.font = "700 10.5px 'JetBrains Mono',monospace";
+          ctx.fillStyle = isHov ? "#ffffff" : "#f1f5f9";
+          ctx.textAlign = "center";
+          ctx.fillText(n.label, n.x, n.y + n.r + 22);
+
+          if (n.meta && n.meta.length && n.id !== "obsidian_brain" && n.id !== "antigravity_hub") {
+            const onRight = Math.cos(n.ang || 0) >= 0;
+            ctx.font = "500 8px 'JetBrains Mono',monospace";
+            ctx.fillStyle = rc + "cc";
+            ctx.textAlign = onRight ? "left" : "right";
+            const tx = n.x + (onRight ? n.r + 18 : -(n.r + 18));
+            n.meta.forEach((line, li) => {
+              ctx.fillText(line, tx, n.y - 3 + li * 10);
+            });
+          }
         }
-        ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (isAct ? 2.5 : 0), 0, Math.PI * 2);
-        ctx.fillStyle = isAct ? "#10b981" : n.color; ctx.fill();
-        if (isSel) { ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.stroke(); }
-        if (n.label) {
-          ctx.font = n.id === "orchestrator" ? "700 11px Inter,system-ui" : "600 10.5px Inter,system-ui";
-          ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "center"; ctx.fillText(n.label, n.x, n.y + n.r + 14);
-        }
+        ctx.restore();
       });
 
       ctx.restore();
       requestAnimationFrame(animateConstellation);
     }
+
+    window.addEventListener("resize", () => { if (SQUADS.length) buildConstellation(); });
 
     function screenToWorld(cx, cy) {
       const w = canvas.clientWidth || 720, h = canvas.clientHeight || 560;
@@ -623,6 +950,7 @@
     });
     canvas.addEventListener("click", () => {
       if (DRAG.moved) return;
+      if (HOVER_NODE) spawnShockwave(HOVER_NODE.x, HOVER_NODE.y, HOVER_NODE.color);
       if (HOVER_NODE && SQUADS.some(s => s.id === HOVER_NODE.id)) {
         SELECTED_SQUAD = HOVER_NODE.id;
         switchView("squads", document.querySelector('[data-view="squads"]'));
@@ -668,8 +996,10 @@
       document.getElementById("modal-title").textContent = `Missão #${m.id} — ${m.squad_id} (${m.status})`;
       const delivLink = m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>` : "";
       const stepBadges = (d.steps || []).map(st => `<span class="badge b-info mono">${esc(st.title)}</span>`).join(" ");
+      const errBanner = m.error ? `<div class="glass-card" style="margin-bottom:10px;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.08);font-size:12.5px;"><b style="color:var(--amber);">Aviso de Fallback:</b> ${esc(m.error)}</div>` : "";
       document.getElementById("modal-body").innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div style="display:flex;gap:8px;">${delivLink}<button class="btn btn-ok" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
+        ${errBanner}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${stepBadges || '<span style="color:var(--muted);font-size:12px;">Sem etapas ainda</span>'}</div>
         <pre class="modal-pre">${esc(m.result || "(Ainda não executada)")}</pre>
         ${m.review_notes ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Revisão Cruzada (${esc(m.review_status)})</summary><pre class="modal-pre">${esc(m.review_notes)}</pre></details>` : ""}`;
@@ -696,6 +1026,9 @@
       if (firstLoad) buildConstellation();
 
       document.getElementById("top-ram").textContent = `${sys.resources.ram_available_mb} MB`;
+      if (document.getElementById("fui-ram")) document.getElementById("fui-ram").textContent = `${sys.resources.ram_available_mb}M`;
+      if (document.getElementById("fui-cpu")) document.getElementById("fui-cpu").textContent = `${sys.resources.cpu_used_pct}%`;
+      if (document.getElementById("fui-rag")) document.getElementById("fui-rag").textContent = cov.total_sources;
       document.getElementById("top-cpu").textContent = `${sys.resources.cpu_used_pct}%`;
       document.getElementById("ollama-dot").className = "dot " + (sys.ollama.online ? "ok" : "warn");
       document.getElementById("top-ollama").textContent = sys.ollama.online ? (sys.ollama.models[0] || "Ollama") : "Simulação";
@@ -761,7 +1094,7 @@
         else {
           EVENTS.push(data); if (EVENTS.length > 60) EVENTS.shift();
           if (["routing", "rag_retrieval", "llm_inference", "cross_review"].includes(data.stage)) ACTIVE_MIND = { source: data.source, target: data.target, stage: data.stage, message: data.message };
-          else if (["completed", "failed", "awaiting_approval"].includes(data.stage)) { ACTIVE_MIND = null; refreshAll(); }
+          else if (["completed", "failed", "awaiting_approval"].includes(data.stage)) { ACTIVE_MIND = null; spawnShockwave(0, -18, "#10b981"); refreshAll(); }
           renderStream();
         }
       };

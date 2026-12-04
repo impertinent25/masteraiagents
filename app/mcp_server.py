@@ -77,6 +77,14 @@ MCP_TOOLS = [
         "description": "Retorna RAM/CPU atual, status do Ollama e provedores LLM configurados.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
+    {
+        "name": "master_ai_get_handoff",
+        "description": "Obtém o handoff mais recente (ou de um mission_id específico) gerado pelo MASTER AI para execução no Antigravity/Claude.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"mission_id": {"type": "integer", "description": "ID opcional da missão"}},
+        },
+    },
 ]
 
 
@@ -84,6 +92,18 @@ async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> d
     args = arguments or {}
     if name == "master_ai_list_squads":
         return {"squads": public_squads()}
+
+    if name == "master_ai_get_handoff":
+        deliv_dir = Path(__file__).resolve().parent.parent / "deliverables"
+        mid = args.get("mission_id")
+        if mid is not None:
+            matches = sorted(deliv_dir.glob(f"handoff_mission_{int(mid)}_*.md"))
+        else:
+            matches = sorted(deliv_dir.glob("handoff_mission_*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if not matches:
+            return {"found": False, "message": "Nenhum handoff pendente encontrado em deliverables/."}
+        f = matches[0]
+        return {"found": True, "file": f"deliverables/{f.name}", "prompt": f.read_text(encoding="utf-8", errors="replace")}
 
     if name == "master_ai_system_status":
         safe, reason, snap = can_run_llm_safely()

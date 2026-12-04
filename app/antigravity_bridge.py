@@ -194,10 +194,14 @@ def dispatch_mission_handoff(
     detail = f"Handoff salvo em {handoff_file.name}"
 
     if launch:
+        try:
+            subprocess.run(["clip.exe"], input=prompt_text.encode("utf-16-le"), check=False)
+        except Exception:
+            pass
         if target == "antigravity" and ANTIGRAVITY_EXE.exists():
             subprocess.Popen([str(ANTIGRAVITY_EXE), workspace, str(handoff_file)])
             launched = True
-            detail = f"Antigravity aberto com workspace {workspace} e handoff {handoff_file.name}"
+            detail = f"Antigravity aberto em {workspace} com {handoff_file.name}. O prompt foi copiado: cole (Ctrl+V) no chat do Antigravity para executar."
         elif target == "claude":
             claude_bin = shutil.which("claude")
             if claude_bin:
