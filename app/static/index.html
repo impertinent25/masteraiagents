@@ -24,7 +24,11 @@
       --sans: "Inter", system-ui, -apple-system, sans-serif;
       --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.25) transparent; }
+    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.25); border-radius: 999px; }
+    *::-webkit-scrollbar-thumb:hover { background: rgba(56,189,248,0.45); }
     html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
@@ -148,7 +152,8 @@
     .md-chat h3, .md-chat h4 { margin: 8px 0 4px; font-size: 13.5px; color: #f8fafc; font-weight: 700; }
     .md-chat pre {
       background: rgba(2, 4, 10, 0.82); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;
-      padding: 9px 11px; overflow-x: auto; font-family: var(--mono); font-size: 12px; margin: 6px 0;
+      padding: 9px 11px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; overflow-x: hidden;
+      font-family: var(--mono); font-size: 12px; margin: 6px 0;
     }
     .md-chat code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12px; }
     .md-chat pre code { background: transparent; padding: 0; }
