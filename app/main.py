@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
+from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 from .config import settings
@@ -19,6 +21,8 @@ from .db import (
 )
 from .squads import public_squads, route_objective, get_squad
 from .orchestrator import execute_mission_record, review_mission_record
+from .resources import check_ollama_ready, can_run_llm_safely
+from .worker import worker
 from .research import (
     RESEARCH_PLANS,
     fetch_arxiv,
@@ -43,10 +47,15 @@ from .memory import (
 async def lifespan(app: FastAPI):
     init_db()
     recover_interrupted_missions()
-    yield
+    if settings.worker_enabled:
+        worker.start(settings.worker_interval_seconds)
+    try:
+        yield
+    finally:
+        await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.6.0", lifespan=lifespan)
 
 
 class MissionCreate(BaseModel):
@@ -62,9 +71,18 @@ class ApprovalRequest(BaseModel):
     note: Optional[str] = Field(default=None, max_length=500)
 
 
+
+DASHBOARD_HTML = Path(__file__).resolve().parent / "static" / "index.html"
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard():
+    return DASHBOARD_HTML.read_text(encoding="utf-8")
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "0.4.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "0.6.0"}
 
 
 @app.get("/squads")
@@ -387,3 +405,71 @@ async def research_discover(payload: ResearchDiscoverRequest, session: Session =
         f"squad={payload.squad_id}; discovered={summary['discovered']}; accepted={summary['accepted']}; dup={summary['skipped_duplicates']}",
     )
     return {"squad_id": payload.squad_id, "query": query, "errors": errors, **summary}
+
+
+class WorkerStartRequest(BaseModel):
+    interval_seconds: Optional[int] = Field(default=None, ge=5, le=3600)
+
+
+@app.get("/system/resources")
+async def system_resources():
+    safe, reason, snap = can_run_llm_safely()
+    ollama = await check_ollama_ready()
+    return {
+        "safe_for_llm": safe,
+        "policy_reason": reason,
+        "resources": snap,
+        "ollama": ollama,
+        "worker": worker.status(),
+    }
+
+
+@app.get("/worker/status")
+def worker_status():
+    return worker.status()
+
+
+@app.post("/worker/start")
+async def worker_start(payload: Optional[WorkerStartRequest] = None, session: Session = Depends(get_session)):
+    interval = payload.interval_seconds if payload else None
+    st = worker.start(interval)
+    record_event(session, "worker_started", f"interval={st['interval_seconds']}s")
+    return st
+
+
+@app.post("/worker/stop")
+async def worker_stop(session: Session = Depends(get_session)):
+    st = await worker.stop()
+    record_event(session, "worker_stopped", "Worker parado com segurança")
+    return st
+
+
+@app.post("/worker/tick")
+async def worker_tick():
+    return await worker.run_once()
+
+
+@app.get("/reports/summary")
+def reports_summary(session: Session = Depends(get_session)):
+    all_missions = list_missions(session)
+    by_status: dict[str, int] = {}
+    for m in all_missions:
+        by_status[m.status] = by_status.get(m.status, 0) + 1
+    audit_count = len(session.exec(select(AuditEvent)).all())
+    coverage = compute_research_coverage(session, target_per_domain=10)
+    safe, reason, snap = can_run_llm_safely()
+    return {
+        "missions_total": len(all_missions),
+        "missions_by_status": by_status,
+        "audit_events_total": audit_count,
+        "research": {
+            "total_sources": coverage["total_sources"],
+            "total_validated": coverage["total_validated"],
+            "target_total": coverage["target_total"],
+            "goal_met": coverage["goal_met"],
+        },
+        "resources": snap,
+        "safe_for_llm": safe,
+        "policy_reason": reason,
+        "worker": worker.status(),
+    }

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MASTER AI — Painel Local</title>
+  <style>
+    :root {
+      --bg: #0b1020; --card: #121a30; --border: #233055;
+      --text: #e6ecff; --muted: #93a4cc; --accent: #5b8cff;
+      --ok: #2ecc71; --warn: #f1c40f; --err: #e74c3c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #0e1529; }
+    header h1 { margin: 0; font-size: 18px; letter-spacing: 0.4px; }
+    .sub { color: var(--muted); font-size: 13px; }
+    main { max-width: 1240px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 15px; color: #cfe0ff; }
+    .metric { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #1e2a4a; color: var(--text); }
+    .ok { background: rgba(46, 204, 113, 0.18); color: var(--ok); }
+    .warn { background: rgba(241, 196, 15, 0.18); color: var(--warn); }
+    .err { background: rgba(231, 76, 60, 0.18); color: var(--err); }
+    input, select, textarea { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0b1020; color: var(--text); font-size: 13px; margin-bottom: 8px; }
+    button { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button.sec { background: #233055; }
+    button.okbtn { background: #1e874b; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .list { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .item { border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: #0e1529; font-size: 13px; }
+    .item pre { white-space: pre-wrap; font-family: inherit; color: #cfd9f2; margin: 6px 0 0; font-size: 12px; max-height: 140px; overflow-y: auto; }
+    a { color: #8ab4ff; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>MASTER AI — Painel Operacional Local</h1>
+      <div class="sub">Orquestrador + 12 Squads + Fila Persistente + RAG FTS5 + Pesquisa Científica</div>
+    </div>
+    <div class="row">
+      <a href="/docs" target="_blank">Swagger (/docs)</a>
+      <button class="sec" onclick="refreshAll()">Atualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="grid-4">
+      <div class="card">
+        <div class="sub">RAM Disponível / Uso</div>
+        <div class="metric" id="m-ram">--</div>
+        <div class="sub" id="m-cpu">CPU: --</div>
+      </div>
+      <div class="card">
+        <div class="sub">Ollama / Modelo</div>
+        <div class="metric" id="m-ollama">--</div>
+        <div class="sub" id="m-policy">--</div>
+      </div>
+      <div class="card">
+        <div class="sub">Worker Autônomo</div>
+        <div class="metric" id="m-worker">--</div>
+        <div class="row" style="margin-top:8px;">
+          <button class="okbtn" onclick="apiPost('/worker/start', {interval_seconds: 30})">Iniciar</button>
+          <button class="sec" onclick="apiPost('/worker/stop')">Parar</button>
+          <button class="sec" onclick="apiPost('/worker/tick')">1 Tick</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sub">Cobertura Científica</div>
+        <div class="metric" id="m-research">--</div>
+        <div class="sub" id="m-missions-count">Missões: --</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Nova Missão</h2>
+        <textarea id="obj" rows="3" placeholder="Descreva o objetivo da missão..."></textarea>
+        <div class="row">
+          <select id="risk" style="flex:1;">
+            <option value="low">Risco: low</option>
+            <option value="medium">Risco: medium</option>
+            <option value="high">Risco: high (requer aprovação)</option>
+            <option value="critical">Risco: critical (requer aprovação)</option>
+          </select>
+          <select id="prio" style="flex:1;">
+            <option value="normal">Prioridade: normal</option>
+            <option value="high">Prioridade: high</option>
+            <option value="urgent">Prioridade: urgent</option>
+            <option value="low">Prioridade: low</option>
+          </select>
+        </div>
+        <div class="row">
+          <button onclick="createMission()">Criar Missão</button>
+          <button class="sec" onclick="apiPost('/queue/next')">Processar Próxima da Fila</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Busca RAG & Descoberta Científica</h2>
+        <div class="row">
+          <input id="rag-q" placeholder="Buscar na base de conhecimento..." style="flex:1; margin-bottom:0;" />
+          <button onclick="searchKnowledge()">Buscar</button>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <select id="res-squad" style="flex:1; margin-bottom:0;"></select>
+          <button class="sec" onclick="discoverResearch()">Coletar arXiv/OpenAlex</button>
+        </div>
+        <div id="rag-results" class="list" style="margin-top:10px; max-height:180px;"></div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Missões Recentes</h2>
+        <div id="missions-list" class="list"></div>
+      </div>
+      <div class="card">
+        <h2>12 Squads Especializados</h2>
+        <div id="squads-list" class="list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    async function apiGet(url) {
+      const r = await fetch(url);
+      return r.json();
+    }
+    async function apiPost(url, body) {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: body ? JSON.stringify(body) : null,
+      });
+      await refreshAll();
+      return r.json();
+    }
+    function badgeClass(status) {
+      if (status === "completed" || status === "completed_simulated") return "ok";
+      if (status === "awaiting_approval" || status === "queued" || status === "running") return "warn";
+      return "err";
+    }
+    async function createMission() {
+      const objective = document.getElementById("obj").value.trim();
+      if (objective.length < 8) { alert("Objetivo precisa ter ao menos 8 caracteres."); return; }
+      const risk = document.getElementById("risk").value;
+      const priority = document.getElementById("prio").value;
+      await apiPost("/missions", { objective, risk, priority });
+      document.getElementById("obj").value = "";
+    }
+    async function searchKnowledge() {
+      const q = document.getElementById("rag-q").value.trim();
+      if (!q) return;
+      const data = await apiGet("/knowledge/search?q=" + encodeURIComponent(q));
+      const el = document.getElementById("rag-results");
+      el.innerHTML = data.results.length
+        ? data.results.map(x => `<div class="item"><b>${x.citation}</b><pre>${x.snippet}</pre></div>`).join("")
+        : `<div class="sub">Nenhum resultado encontrado.</div>`;
+    }
+    async function discoverResearch() {
+      const squad_id = document.getElementById("res-squad").value;
+      const res = await apiPost("/research/discover", { squad_id, source: "both", max_results: 3, ingest: true });
+      alert(`Descobertos: ${res.discovered} | Novos ingeridos: ${res.accepted} | Duplicados: ${res.skipped_duplicates}`);
+    }
+    async function refreshAll() {
+      const [sys, rep, missions, squads] = await Promise.all([
+        apiGet("/system/resources"),
+        apiGet("/reports/summary"),
+        apiGet("/missions"),
+        apiGet("/squads"),
+      ]);
+      document.getElementById("m-ram").textContent = `${sys.resources.ram_available_mb} MB (${sys.resources.ram_used_pct}%)`;
+      document.getElementById("m-cpu").textContent = `CPU: ${sys.resources.cpu_used_pct}%`;
+      document.getElementById("m-ollama").textContent = sys.ollama.online ? `Online (${sys.ollama.models.join(", ") || "sem modelos"})` : "Offline";
+      document.getElementById("m-policy").textContent = sys.policy_reason;
+      document.getElementById("m-worker").textContent = sys.worker.running ? `Ativo (${sys.worker.ticks_count} ticks)` : `Parado (${sys.worker.last_action})`;
+      document.getElementById("m-research").textContent = `${rep.research.total_sources} / ${rep.research.target_total}`;
+      document.getElementById("m-missions-count").textContent = `Missões totais: ${rep.missions_total} | Auditoria: ${rep.audit_events_total}`;
+
+      document.getElementById("missions-list").innerHTML = missions.slice(0, 15).map(m => `
+        <div class="item">
+          <div class="row" style="justify-content:space-between;">
+            <b>#${m.id} [${m.squad_id}] (${m.priority})</b>
+            <span class="badge ${badgeClass(m.status)}">${m.status}</span>
+          </div>
+          <div style="margin-top:4px;">${m.objective}</div>
+          ${m.result ? `<pre>${m.result}</pre>` : ""}
+          <div class="row" style="margin-top:6px;">
+            <button class="sec" onclick="apiPost('/missions/${m.id}/run')">Executar</button>
+            ${m.status === "awaiting_approval" ? `<button class="okbtn" onclick="apiPost('/missions/${m.id}/approve', {note:'Aprovado no painel'})">Aprovar</button>` : ""}
+            ${(m.status === "completed" || m.status === "completed_simulated") ? `<button class="sec" onclick="apiPost('/missions/${m.id}/review')">Revisar</button>` : ""}
+          </div>
+        </div>
+      `).join("");
+
+      const sel = document.getElementById("res-squad");
+      if (!sel.options.length) {
+        sel.innerHTML = squads.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+      }
+      document.getElementById("squads-list").innerHTML = squads.map(s => `
+        <div class="item">
+          <b>${s.name}</b> <span class="badge">${s.id}</span>
+          <div class="sub" style="margin-top:4px;">Líder: ${s.leader} | Revisor: ${s.review_squad_id}</div>
+          <div class="sub">${s.mission}</div>
+        </div>
+      `).join("");
+    }
+    refreshAll();
+  </script>
+</body>
+</html>
