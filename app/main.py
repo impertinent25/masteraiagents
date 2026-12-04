@@ -1,3 +1,4 @@
+import hmac
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
@@ -100,13 +101,44 @@ ALLOWED_HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1", "localhost", "
 @app.middleware("http")
 async def local_security_guard(request: Request, call_next):
     host = (request.headers.get("host") or "").lower()
-    if host and host not in ALLOWED_HOSTS:
-        return PlainTextResponse("Host não autorizado.", status_code=403)
+    is_local = (not host) or (host in ALLOWED_HOSTS)
+    share_tok = (settings.share_token or "").strip()
+    set_access_cookie = False
+
+    if not is_local:
+        if not share_tok:
+            return PlainTextResponse("Host não autorizado.", status_code=403)
+        q_tok = request.query_params.get("access") or ""
+        c_tok = request.cookies.get("master_ai_access") or ""
+        h_tok = request.headers.get("x-access-token") or ""
+        supplied = q_tok or c_tok or h_tok
+        if not supplied or not hmac.compare_digest(supplied, share_tok):
+            return PlainTextResponse("Acesso restrito. Use o link privado completo.", status_code=401)
+        if q_tok and hmac.compare_digest(q_tok, share_tok):
+            set_access_cookie = True
+
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         origin = (request.headers.get("origin") or "").lower()
-        if origin and not (origin.startswith("http://127.0.0.1") or origin.startswith("http://localhost")):
+        allowed_origin = (
+            not origin
+            or origin.startswith("http://127.0.0.1")
+            or origin.startswith("http://localhost")
+            or (not is_local and share_tok and origin in {f"https://{host}", f"http://{host}"})
+        )
+        if not allowed_origin:
             return PlainTextResponse("Origin não autorizado.", status_code=403)
-    return await call_next(request)
+
+    response = await call_next(request)
+    if set_access_cookie:
+        response.set_cookie(
+            key="master_ai_access",
+            value=share_tok,
+            httponly=True,
+            samesite="lax",
+            path="/",
+            max_age=86400,
+        )
+    return response
 
 @app.get("/docs", include_in_schema=False)
 def custom_swagger_ui():

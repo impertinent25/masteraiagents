@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     worker_interval_seconds: int = 30
     min_free_ram_mb: int = 1500
     max_cpu_pct: float = 92.0
+    share_token: Optional[str] = None
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
