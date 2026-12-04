@@ -3,291 +3,403 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MASTER AI — Segundo Cérebro & Simbiose Neural</title>
+  <title>MASTER AI — 2026 Neural Command</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #05070b; --card: #0d121d; --border: #1a2232; --border-hi: #2d3c59;
-      --text: #e6ecf8; --muted: #7f8ea8; --cyan: #38bdf8; --amber: #f59e0b;
-      --emerald: #10b981; --violet: #a78bfa; --rose: #fb7185;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --bg: #03050a;
+      --glass: rgba(13, 18, 30, 0.68);
+      --glass-strong: rgba(15, 21, 36, 0.88);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(56, 189, 248, 0.45);
+      --text: #f1f5f9;
+      --muted: #8b9bb4;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --violet: #a78bfa;
+      --rose: #fb7185;
+      --sans: "Inter", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: var(--sans); background: radial-gradient(circle at 50% -10%, #0f172a 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-    header { position: sticky; top: 0; z-index: 25; background: rgba(5, 7, 11, 0.9); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .orb { width: 12px; height: 12px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px var(--amber), 0 0 24px rgba(245,158,11,0.45); animation: pulse 2.2s infinite ease-in-out; }
-    @keyframes pulse { 0%,100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(1.25); opacity: 0.65; } }
-    .brand h1 { margin: 0; font-size: 15px; letter-spacing: 0.8px; font-weight: 700; }
-    .brand .sub { font-size: 11.5px; color: var(--muted); }
-    .telemetry-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; background: var(--card); border: 1px solid var(--border); }
+
+    /* Ambient 2026 mesh background */
+    .ambient {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(600px circle at 18% 15%, rgba(56, 189, 248, 0.08), transparent 60%),
+        radial-gradient(500px circle at 82% 20%, rgba(167, 139, 250, 0.08), transparent 60%),
+        radial-gradient(600px circle at 50% 85%, rgba(245, 158, 11, 0.06), transparent 60%);
+    }
+
+    /* App Shell */
+    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 72px 1fr 370px; grid-template-rows: 58px 1fr; height: 100vh; }
+    @media (max-width: 1120px) { .app { grid-template-columns: 64px 1fr; } .right-rail { display: none; } }
+
+    /* Top Minimal Glass Bar */
+    header {
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 15, 0.72); backdrop-filter: blur(20px);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .orb {
+      width: 11px; height: 11px; border-radius: 50%; background: var(--amber);
+      box-shadow: 0 0 16px var(--amber), 0 0 32px rgba(245,158,11,0.5);
+      animation: pulse 2.4s infinite ease-in-out;
+    }
+    @keyframes pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.6; } }
+    .brand-title { font-size: 14px; font-weight: 700; letter-spacing: 0.6px; }
+    .brand-ver { font-size: 11px; color: var(--cyan); background: rgba(56,189,248,0.12); padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.25); }
+
+    .top-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .chip b { color: var(--text); font-weight: 600; }
+    .chip:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-    .dot.ok { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
-    .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-    .dot.live { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation: pulse 1.2s infinite; }
-    main { max-width: 1460px; margin: 0 auto; padding: 14px 20px 32px; display: grid; gap: 14px; }
-    .stage-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; }
-    @media (max-width: 1100px) { .stage-grid { grid-template-columns: 1fr; } }
-    .card { background: linear-gradient(180deg, rgba(13,18,29,0.92) 0%, rgba(7,10,17,0.96) 100%); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
-    .card-head h2 { margin: 0; font-size: 12.5px; text-transform: uppercase; letter-spacing: 1px; color: #b9c8e8; }
-    .muted { color: var(--muted); font-size: 12px; }
-    .constellation-wrap { position: relative; background: radial-gradient(circle at 50% 50%, rgba(245,158,11,0.05) 0%, rgba(5,7,11,0.98) 78%); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-    canvas#symbiosis-canvas { width: 100%; height: 420px; display: block; cursor: pointer; }
-    .legend { position: absolute; top: 10px; left: 10px; display: flex; gap: 10px; flex-wrap: wrap; background: rgba(5,7,11,0.78); padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); font-size: 11px; color: var(--muted); }
-    .legend span { display: inline-flex; align-items: center; gap: 5px; }
-    .active-banner { margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: #080c14; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; flex-wrap: wrap; }
-    .mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
-    .stat-box { background: #080c14; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
-    .stat-val { font-size: 18px; font-weight: 700; margin-top: 2px; }
-    .stream-list { display: grid; gap: 7px; height: 345px; overflow-y: auto; padding-right: 4px; align-content: start; }
-    .evt { border-left: 3px solid var(--border-hi); background: #080c14; border-radius: 0 6px 6px 0; padding: 7px 9px; font-size: 12px; }
-    .evt.routing { border-left-color: var(--cyan); }
+    .dot.ok { background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .dot.live { background: var(--cyan); box-shadow: 0 0 12px var(--cyan); animation: pulse 1.2s infinite; }
+
+    /* Left Dock */
+    nav.dock {
+      border-right: 1px solid var(--border); background: rgba(6, 9, 17, 0.72); backdrop-filter: blur(18px);
+      display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px;
+    }
+    .dock-btn {
+      position: relative; width: 46px; height: 46px; border-radius: 13px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+      transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .dock-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); transform: translateY(-1px); }
+    .dock-btn.active { background: rgba(56,189,248,0.14); color: var(--cyan); border-color: rgba(56,189,248,0.4); box-shadow: 0 0 20px rgba(56,189,248,0.15); }
+    .dock-badge {
+      position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
+      border-radius: 999px; background: var(--cyan); color: #03050a; font-size: 10px; font-weight: 700;
+      display: grid; place-items: center;
+    }
+    .dock-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Center Stage */
+    .stage { position: relative; overflow: hidden; display: flex; flex-direction: column; }
+    .view { display: none; height: 100%; overflow-y: auto; padding: 18px 22px 110px; }
+    .view.active { display: block; animation: fadeIn 0.22s ease-out; }
+    .view.canvas-view { padding: 0; overflow: hidden; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    canvas#symbiosis-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas#symbiosis-canvas:active { cursor: grabbing; }
+
+    .canvas-hud {
+      position: absolute; top: 16px; left: 16px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none;
+    }
+    .hud-pill {
+      pointer-events: auto; padding: 6px 12px; border-radius: 999px; font-size: 11.5px;
+      background: var(--glass); backdrop-filter: blur(16px); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 6px; color: var(--muted);
+    }
+
+    /* Floating 2026 Omnibar */
+    .omnibar-wrap {
+      position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: min(780px, calc(100% - 36px)); z-index: 15;
+    }
+    .omnibar {
+      background: var(--glass-strong); backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 18px;
+      padding: 10px 14px; box-shadow: 0 20px 50px rgba(0,0,0,0.65), 0 0 0 1px rgba(56,189,248,0.08);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .omnibar:focus-within { border-color: var(--cyan); box-shadow: 0 20px 50px rgba(0,0,0,0.7), 0 0 25px rgba(56,189,248,0.18); }
+    .omni-input {
+      width: 100%; background: transparent; border: none; color: var(--text);
+      font-family: var(--sans); font-size: 14px; outline: none; resize: none; padding: 4px 2px 8px;
+    }
+    .omni-input::placeholder { color: #64748b; }
+    .omni-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .omni-selects { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .mini-sel {
+      appearance: none; background: rgba(255,255,255,0.05); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px;
+      font-size: 11.5px; font-family: var(--sans); cursor: pointer; outline: none;
+    }
+    .mini-sel:hover, .mini-sel:focus { border-color: var(--cyan); color: var(--text); }
+    .mini-sel option { background: #0d121d; color: var(--text); }
+
+    /* Modern Buttons */
+    .btn {
+      border: none; border-radius: 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 600;
+      font-family: var(--sans); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .btn-primary { background: linear-gradient(135deg, #38bdf8, #6366f1); color: #03050a; box-shadow: 0 4px 16px rgba(56,189,248,0.28); }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(56,189,248,0.42); }
+    .btn-ghost { background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.22); }
+    .btn-ok { background: rgba(16,185,129,0.18); color: var(--emerald); border: 1px solid rgba(16,185,129,0.4); }
+
+    /* Right Telemetry & Live Mind Rail */
+    aside.right-rail {
+      border-left: 1px solid var(--border); background: rgba(7, 10, 18, 0.78); backdrop-filter: blur(20px);
+      display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow: hidden;
+    }
+    .bento-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .bento {
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+    }
+    .bento-lbl { font-size: 11px; color: var(--muted); }
+    .bento-val { font-size: 19px; font-weight: 700; margin-top: 2px; }
+    .live-card {
+      background: linear-gradient(135deg, rgba(56,189,248,0.08), rgba(167,139,250,0.06));
+      border: 1px solid rgba(56,189,248,0.25); border-radius: 12px; padding: 11px 12px; font-size: 12.5px;
+    }
+    .stream { flex: 1; overflow-y: auto; display: grid; gap: 8px; align-content: start; padding-right: 3px; }
+    .evt {
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border); border-left: 3px solid var(--cyan);
+      border-radius: 10px; padding: 8px 10px; font-size: 12px;
+    }
     .evt.rag_retrieval { border-left-color: var(--violet); }
     .evt.llm_inference { border-left-color: var(--amber); }
     .evt.completed { border-left-color: var(--emerald); }
     .evt.awaiting_approval, .evt.failed { border-left-color: var(--rose); }
-    .evt-top { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10.5px; margin-bottom: 2px; }
-    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px; flex-wrap: wrap; }
-    .tab { background: #080c14; color: var(--muted); border: 1px solid var(--border); padding: 7px 13px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-    .tab.active { background: rgba(56,189,248,0.12); color: var(--cyan); border-color: var(--cyan); }
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 14px; }
-    input, select, textarea { width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: #05070b; color: var(--text); font-size: 13px; margin-bottom: 8px; font-family: inherit; }
-    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); }
-    button { background: linear-gradient(135deg, #2563eb, #0ea5e9); color: #fff; border: none; border-radius: 7px; padding: 8px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-    button:hover { opacity: 0.92; }
-    button.sec { background: #111827; border: 1px solid var(--border-hi); color: #d5e2ff; }
-    button.okbtn { background: #059669; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid transparent; }
-    .b-ok { background: rgba(16,185,129,0.14); color: var(--emerald); border-color: rgba(16,185,129,0.35); }
-    .b-warn { background: rgba(245,158,11,0.14); color: var(--amber); border-color: rgba(245,158,11,0.35); }
-    .b-err { background: rgba(251,113,133,0.14); color: var(--rose); border-color: rgba(251,113,133,0.35); }
-    .b-info { background: rgba(56,189,248,0.14); color: var(--cyan); border-color: rgba(56,189,248,0.35); }
-    .scroll-list { display: grid; gap: 9px; max-height: 410px; overflow-y: auto; padding-right: 4px; }
-    .item-card { background: #080c14; border: 1px solid var(--border); border-radius: 8px; padding: 11px; font-size: 13px; }
-    .modal-pre, .item-card pre { white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 12.5px; color: #cfdcf7; background: #05070b; padding: 10px; border-radius: 6px; border: 1px solid var(--border); max-height: 280px; overflow-y: auto; margin: 8px 0 0; }
-    .progress-track { width: 100%; height: 8px; background: #05070b; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
-    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--amber), var(--emerald)); transition: width 0.4s; }
+
+    /* Bento Cards in List Views */
+    .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+    .section-head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .bento-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+    .glass-card {
+      background: var(--glass); backdrop-filter: blur(14px); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; transition: border-color 0.2s, transform 0.18s;
+    }
+    .glass-card:hover { border-color: rgba(255,255,255,0.2); transform: translateY(-2px); }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .b-ok { background: rgba(16,185,129,0.14); color: var(--emerald); border: 1px solid rgba(16,185,129,0.3); }
+    .b-warn { background: rgba(245,158,11,0.14); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+    .b-err { background: rgba(251,113,133,0.14); color: var(--rose); border: 1px solid rgba(251,113,133,0.3); }
+    .b-info { background: rgba(56,189,248,0.14); color: var(--cyan); border: 1px solid rgba(56,189,248,0.3); }
+
+    .search-input {
+      width: 100%; max-width: 420px; padding: 9px 14px; border-radius: 11px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--text);
+      font-size: 13px; outline: none; font-family: var(--sans);
+    }
+    .search-input:focus { border-color: var(--cyan); }
+    .modal-pre {
+      white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 13px; line-height: 1.55;
+      color: #dbe6ff; background: rgba(3,5,10,0.85); padding: 14px; border-radius: 10px;
+      border: 1px solid var(--border); max-height: 62vh; overflow-y: auto; margin: 10px 0 0; user-select: text;
+    }
     a { color: var(--cyan); text-decoration: none; }
-    #ai-tooltip { position: fixed; z-index: 120; pointer-events: none; display: none; max-width: 290px; padding: 9px 12px; border-radius: 8px; background: rgba(8,12,20,0.97); color: #e8eeff; border: 1px solid var(--cyan); box-shadow: 0 10px 26px rgba(0,0,0,0.65); font-size: 12px; line-height: 1.45; }
-    #tour-box { position: fixed; bottom: 20px; right: 20px; z-index: 100; display: none; width: 360px; max-width: calc(100vw - 32px); background: #0a0f1a; border: 1.5px solid var(--cyan); border-radius: 10px; padding: 15px; box-shadow: 0 16px 40px rgba(0,0,0,0.75); }
-    .tour-focus { outline: 2px solid var(--cyan) !important; box-shadow: 0 0 22px rgba(56,189,248,0.4) !important; }
+
+    /* Tooltip & Tour */
+    #ai-tooltip {
+      position: fixed; z-index: 200; pointer-events: none; display: none; max-width: 280px;
+      padding: 8px 12px; border-radius: 10px; background: rgba(10,14,24,0.96); color: var(--text);
+      border: 1px solid var(--border-hi); box-shadow: 0 12px 30px rgba(0,0,0,0.65); font-size: 12px; line-height: 1.45;
+    }
+    #tour-box {
+      position: fixed; bottom: 24px; right: 24px; z-index: 150; display: none; width: 350px;
+      background: var(--glass-strong); backdrop-filter: blur(22px); border: 1px solid var(--cyan);
+      border-radius: 16px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+    }
+    .tour-focus { outline: 2px solid var(--cyan) !important; box-shadow: 0 0 26px rgba(56,189,248,0.45) !important; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="orb"></div>
-      <div>
-        <h1>MASTER AI <span class="muted mono" style="font-weight:400;">v1.2.0</span></h1>
-        <div class="sub">Segundo Cérebro Local — Neural Symbiosis Command Center</div>
+  <div class="ambient"></div>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="orb"></div>
+        <span class="brand-title">MASTER AI</span>
+        <span class="brand-ver mono">v2.0</span>
+        <span style="font-size:12px;color:var(--muted);">Segundo Cérebro &amp; Simbiose Neural</span>
       </div>
-    </div>
-
-    <div class="telemetry-bar">
-      <div class="pill" data-tip="Conexão ao vivo (SSE). Quando verde, mostra as mentes dos squads pensando em tempo real."><span id="sse-dot" class="dot warn"></span><span id="sse-label" class="mono">Conectando...</span></div>
-      <div class="pill mono" data-tip="Memória RAM livre no seu PC (18 GB). Abaixo de 1.500 MB o sistema pausa execuções automáticas.">RAM: <b id="top-ram">--</b></div>
-      <div class="pill mono" data-tip="Uso atual do processador (Ryzen 5 5600).">CPU: <b id="top-cpu">--</b></div>
-      <div class="pill mono" data-tip="Modelo local ativo no Ollama (ou modo simulação se offline)."><span id="ollama-dot" class="dot"></span><span id="top-ollama">--</span></div>
-      <div class="pill">
-        <span class="mono" style="margin-right:4px;">Worker: <b id="top-worker">--</b></span>
-        <button class="okbtn" style="padding:3px 8px;font-size:11px;" data-tip="Liga o robô em segundo plano (processa a fila a cada 30s)." onclick="apiPost('/worker/start', {interval_seconds: 30})">Start</button>
-        <button class="sec" style="padding:3px 8px;font-size:11px;" data-tip="Desliga o robô em segundo plano." onclick="apiPost('/worker/stop')">Stop</button>
-        <button class="sec" style="padding:3px 8px;font-size:11px;" data-tip="Executa 1 ciclo imediato da fila." onclick="apiPost('/worker/tick')">Tick</button>
+      <div class="top-pills">
+        <div class="chip" data-tip="Conexão em tempo real (SSE) com o cérebro do MASTER AI."><span id="sse-dot" class="dot warn"></span><span id="sse-label" class="mono">Conectando</span></div>
+        <div class="chip mono" data-tip="RAM livre no seu PC (18 GB). Abaixo de 1.500 MB o sistema pausa execuções automáticas.">RAM <b id="top-ram">--</b></div>
+        <div class="chip mono" data-tip="Uso atual do Ryzen 5 5600.">CPU <b id="top-cpu">--</b></div>
+        <div class="chip mono" data-tip="Modelo local ativo no Ollama."><span id="ollama-dot" class="dot"></span><b id="top-ollama">--</b></div>
+        <div class="chip" style="gap:5px;">
+          <span class="mono">Worker <b id="top-worker">--</b></span>
+          <button class="btn btn-ok" style="padding:3px 9px;font-size:11px;border-radius:999px;" data-tip="Liga o robô em segundo plano (executa a fila a cada 30s)." onclick="apiPost('/worker/start', {interval_seconds: 30})">Start</button>
+          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;border-radius:999px;" data-tip="Para o robô em segundo plano." onclick="apiPost('/worker/stop')">Stop</button>
+        </div>
+        <button class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;border-color:rgba(56,189,248,0.4);color:var(--cyan);" data-tip="Abre um guia interativo explicando cada área do sistema." onclick="startTour()">Guia</button>
+        <a class="chip" href="/docs" target="_blank" data-tip="Documentação Swagger completa da API REST.">API</a>
       </div>
-      <button class="sec" style="padding:5px 11px;font-size:12px;border-color:var(--cyan);color:var(--cyan);" data-tip="Abre um guia passo a passo explicando cada área do painel." onclick="startTour()">Guia Interativo</button>
-      <a class="pill" href="/docs" target="_blank" data-tip="Documentação técnica interativa (Swagger) de todos os endpoints da API.">Swagger API</a>
-    </div>
-  </header>
+    </header>
 
-  <main>
-    <section class="stage-grid">
-      <div class="card">
-        <div class="card-head">
-          <h2>Constelação Neural — Segundo Cérebro em Simbiose</h2>
-          <span class="muted">Passe o cursor ou clique em qualquer nó para explorar</span>
-        </div>
-        <div class="constellation-wrap">
-          <div class="legend">
-            <span><i class="dot" style="background:var(--amber);display:inline-block;"></i> Orquestrador</span>
-            <span><i class="dot" style="background:var(--cyan);display:inline-block;"></i> 12 Squads</span>
-            <span><i class="dot" style="background:var(--violet);display:inline-block;"></i> Memória / RAG</span>
-            <span><i class="dot" style="background:var(--emerald);display:inline-block;"></i> Sinapse Ativa</span>
-          </div>
-          <canvas id="symbiosis-canvas"></canvas>
-        </div>
-        <div class="active-banner">
-          <div style="flex:1;">
-            <span class="badge b-info mono" id="active-stage">IDLE</span>
-            <span id="active-desc" style="margin-left:8px;">Constelação pronta. Despache uma missão ou ative o worker.</span>
-          </div>
-          <div class="row">
-            <button class="sec" data-tip="Executa apenas a próxima missão mais prioritária da fila." onclick="apiPost('/queue/next')">Processar 1</button>
-            <button data-tip="Executa em sequência todas as missões elegíveis da fila (1 por vez), respeitando RAM e dependências." onclick="apiPost('/queue/run-all')">Executar Tudo na Fila</button>
-          </div>
-        </div>
-      </div>
+    <nav class="dock">
+      <button class="dock-btn active" data-view="canvas" data-tip="Constelação 2026: arraste, dê zoom com o scroll e clique nos 12 squads." onclick="switchView('canvas', this)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/><path d="M10.2 10.2 6.5 6.5M13.8 10.2 17.5 6.5M10.2 13.8 6.5 17.5M13.8 13.8 17.5 17.5"/></svg>
+      </button>
+      <button class="dock-btn" data-view="queue" data-tip="Missões na fila ou aguardando sua aprovação humana." onclick="switchView('queue', this)">
+        <span class="dock-badge mono" id="cnt-active">0</span>
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+      <button class="dock-btn" data-view="done" data-tip="Missões Concluídas: filtre, abra e copie qualquer resultado em 1 clique." onclick="switchView('done', this)">
+        <span class="dock-badge mono" style="background:var(--emerald);" id="cnt-done">0</span>
+        <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+      </button>
+      <button class="dock-btn" data-view="deliverables" data-tip="Entregáveis salvos como arquivos reais (.md e .html) em deliverables/." onclick="switchView('deliverables', this)">
+        <span class="dock-badge mono" style="background:var(--amber);" id="cnt-deliv">0</span>
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      </button>
+      <button class="dock-btn" data-view="rag" data-tip="RAG & Ciência: busque nos 279+ artigos ou colete novos no arXiv/OpenAlex." onclick="switchView('rag', this)">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
+      <button class="dock-btn" data-view="squads" data-tip="Inspecione os 12 Squads especializados, líderes e ferramentas." onclick="switchView('squads', this)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+      </button>
+    </nav>
 
-      <div class="card">
-        <div class="card-head">
-          <h2>Memória, Decisões & Fluxo ao Vivo</h2>
-          <span class="muted mono" id="events-count">0 eventos</span>
+    <main class="stage">
+      <!-- VIEW 1: CONSTELLATION -->
+      <section id="view-canvas" class="view canvas-view active">
+        <div class="canvas-hud">
+          <div class="hud-pill"><span class="dot" style="background:var(--amber);"></span> Orquestrador</div>
+          <div class="hud-pill"><span class="dot" style="background:var(--cyan);"></span> 12 Squads</div>
+          <div class="hud-pill"><span class="dot" style="background:var(--violet);"></span> Memória RAG</div>
+          <div class="hud-pill" data-tip="Use o scroll do mouse para dar zoom e arraste para mover a constelação.">Arraste &amp; Zoom (Scroll)</div>
+          <button class="btn btn-ghost" style="pointer-events:auto;padding:5px 11px;font-size:11.5px;border-radius:999px;" onclick="resetView()">Centralizar</button>
         </div>
-        <div class="mini-stats">
-          <div class="stat-box" data-tip="Total de missões já concluídas e salvas com entregável.">
-            <div class="muted">Concluídas</div>
-            <div class="stat-val mono" style="color:var(--emerald);" id="st-done">0</div>
-          </div>
-          <div class="stat-box" data-tip="Artigos científicos e documentos indexados no RAG local (SQLite FTS5).">
-            <div class="muted">Base RAG</div>
-            <div class="stat-val mono" style="color:var(--amber);" id="st-rag">0</div>
-          </div>
-          <div class="stat-box" data-tip="Eventos auditáveis de decisão, criação e revisão gravados no SQLite.">
-            <div class="muted">Auditoria</div>
-            <div class="stat-val mono" style="color:var(--cyan);" id="st-audit">0</div>
+        <canvas id="symbiosis-canvas"></canvas>
+      </section>
+
+      <!-- VIEW 2: ACTIVE QUEUE -->
+      <section id="view-queue" class="view">
+        <div class="section-head">
+          <h2>Fila Ativa &amp; Aprovações</h2>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-ghost" data-tip="Executa a próxima missão da fila." onclick="apiPost('/queue/next')">Processar 1</button>
+            <button class="btn btn-primary" data-tip="Executa em sequência todas as missões elegíveis da fila." onclick="apiPost('/queue/run-all')">Executar Tudo na Fila</button>
           </div>
         </div>
-        <div id="stream-list" class="stream-list"></div>
-      </div>
-    </section>
+        <div id="missions-list" class="bento-grid"></div>
+      </section>
 
-    <section class="card">
-      <div class="tabs">
-        <button class="tab active" data-tip="Crie novas missões e acompanhe o que ainda está na fila ou aguardando aprovação." onclick="switchTab('missions', this)">Nova Missão &amp; Fila <span class="badge b-warn mono" id="cnt-active">0</span></button>
-        <button class="tab" data-tip="Veja todas as missões finalizadas, filtre por palavra-chave e copie ou abra os resultados." onclick="switchTab('done', this)">Missões Concluídas <span class="badge b-ok mono" id="cnt-done">0</span></button>
-        <button class="tab" data-tip="Lista os arquivos reais (.md ou .html) salvos em deliverables/." onclick="switchTab('deliverables', this)">Entregáveis <span class="badge b-info mono" id="cnt-deliv">0</span></button>
-        <button class="tab" data-tip="Pesquise na base local com 279+ artigos ou colete novas fontes no arXiv/OpenAlex." onclick="switchTab('rag', this)">RAG &amp; Pesquisa</button>
-        <button class="tab" data-tip="Inspecione o líder, especialistas e ferramentas permitidas de cada um dos 12 squads." onclick="switchTab('squads', this)">12 Squads</button>
-      </div>
+      <!-- VIEW 3: DONE MISSIONS -->
+      <section id="view-done" class="view">
+        <div class="section-head">
+          <h2>Missões Concluídas</h2>
+          <input id="done-filter" class="search-input" oninput="renderDoneMissions()" placeholder="Filtrar por objetivo ou squad..." />
+        </div>
+        <div id="done-list" class="bento-grid"></div>
+      </section>
 
-      <div id="tab-missions" class="panel active">
-        <div class="grid-2">
-          <div>
-            <h3 style="margin:0 0 10px;font-size:14px;">Despachar Nova Missão</h3>
-            <textarea id="obj" rows="3" placeholder="Descreva o objetivo (ex.: Criar um plano de arquitetura RAG híbrida)..."></textarea>
-            <div class="row">
-              <select id="m-squad" style="flex:1.2;" data-tip="Deixe automático para o Orquestrador escolher o squad ou selecione manualmente.">
-                <option value="">Roteamento Automático (Orquestrador)</option>
+      <!-- VIEW 4: DELIVERABLES -->
+      <section id="view-deliverables" class="view">
+        <div class="section-head">
+          <h2>Entregáveis Gerados (<code class="mono">deliverables/</code>)</h2>
+          <span class="mono" style="color:var(--muted);font-size:12px;" id="deliv-count">0 arquivos</span>
+        </div>
+        <div id="deliverables-list" class="bento-grid"></div>
+      </section>
+
+      <!-- VIEW 5: RAG & RESEARCH -->
+      <section id="view-rag" class="view">
+        <div class="section-head">
+          <h2>Segundo Cérebro — RAG &amp; Pesquisa Científica</h2>
+          <span class="badge b-info mono" id="res-progress-label">0 / 120</span>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+          <input id="rag-q" class="search-input" placeholder="Buscar artigos, conceitos ou citações no FTS5..." onkeydown="if(event.key==='Enter')searchKnowledge()" />
+          <button class="btn btn-primary" onclick="searchKnowledge()">Buscar no RAG</button>
+          <select id="res-squad" class="mini-sel" style="padding:8px 14px;font-size:12.5px;"></select>
+          <button class="btn btn-ghost" data-tip="Coleta novos artigos no arXiv e OpenAlex para o squad selecionado." onclick="discoverResearch()">+ Coletar Artigos</button>
+        </div>
+        <div id="rag-results" class="bento-grid" style="margin-bottom:18px;"></div>
+        <div id="coverage-list" class="bento-grid"></div>
+      </section>
+
+      <!-- VIEW 6: 12 SQUADS -->
+      <section id="view-squads" class="view">
+        <div class="section-head"><h2>12 Squads Especializados</h2></div>
+        <div id="squads-list" class="bento-grid"></div>
+      </section>
+
+      <!-- FLOATING 2026 OMNIBAR -->
+      <div class="omnibar-wrap">
+        <div class="omnibar">
+          <textarea id="obj" class="omni-input" rows="1" placeholder="Peça qualquer coisa ao MASTER AI... (Enter para executar agora, Shift+Enter para quebrar linha)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();createMission(true);}"></textarea>
+          <div class="omni-controls">
+            <div class="omni-selects">
+              <select id="m-squad" class="mini-sel" data-tip="Roteamento automático ou escolha manual de squad."><option value="">Auto Squad</option></select>
+              <select id="m-provider" class="mini-sel" data-tip="Escolha qual IA executa a missão.">
+                <option value="">Ollama (qwen2.5:7b)</option>
+                <option value="openai">OpenAI (.env)</option>
+                <option value="gemini">Gemini (.env)</option>
+                <option value="anthropic">Claude (.env)</option>
               </select>
-              <select id="risk" style="flex:1;" data-tip="Riscos high/critical exigem sua aprovação humana antes de executar.">
-                <option value="low">Risco: low</option>
-                <option value="medium">Risco: medium</option>
-                <option value="high">Risco: high (HITL)</option>
-                <option value="critical">Risco: critical (HITL)</option>
+              <select id="risk" class="mini-sel" data-tip="Riscos high/critical exigem aprovação humana.">
+                <option value="low">Risco: Low</option>
+                <option value="medium">Risco: Medium</option>
+                <option value="high">Risco: High</option>
               </select>
-            </div>
-            <div class="row">
-              <select id="prio" style="flex:1;" data-tip="Define a ordem na fila persistente.">
-                <option value="normal">Prioridade: normal</option>
-                <option value="high">Prioridade: high</option>
-                <option value="urgent">Prioridade: urgent</option>
-                <option value="low">Prioridade: low</option>
+              <select id="prio" class="mini-sel" data-tip="Prioridade na fila.">
+                <option value="normal">Normal</option>
+                <option value="high">Alta</option>
+                <option value="urgent">Urgente</option>
               </select>
-              <select id="m-provider" style="flex:1;" data-tip="Escolha qual IA vai executar (Ollama local é o padrão).">
-                <option value="">Provedor: Padrão (Ollama Local)</option>
-                <option value="ollama">Ollama Local (qwen2.5:7b)</option>
-                <option value="openai">OpenAI (via .env)</option>
-                <option value="gemini">Google Gemini (via .env)</option>
-                <option value="anthropic">Anthropic Claude (via .env)</option>
-              </select>
-              <input id="dep-id" type="number" min="1" placeholder="Depende #ID" style="flex:0.6;" data-tip="ID de outra missão que precisa terminar antes desta." />
-            </div>
-            <div class="row" style="justify-content:space-between;">
-              <label style="font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;" data-tip="Solicita revisão cruzada automática por outro squad após concluir.">
-                <input id="req-rev" type="checkbox" style="width:auto;margin:0;" /> Exigir revisão cruzada
+              <label style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;cursor:pointer;" data-tip="Ativa revisão cruzada por outro squad.">
+                <input id="req-rev" type="checkbox" style="margin:0;" /> Revisão
               </label>
-              <div class="row">
-                <button class="sec" data-tip="Salva na fila para executar depois." onclick="createMission(false)">Só Enfileirar</button>
-                <button data-tip="Cria a missão, executa imediatamente e abre o resultado." onclick="createMission(true)">Criar &amp; Executar Agora</button>
-              </div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-ghost" style="padding:6px 11px;" data-tip="Adiciona na fila para rodar depois." onclick="createMission(false)">Enfileirar</button>
+              <button class="btn btn-primary" data-tip="Cria e executa imediatamente no modelo escolhido." onclick="createMission(true)">Executar</button>
             </div>
           </div>
-
-          <div>
-            <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-              <h3 style="margin:0;font-size:14px;">Fila Ativa / Aguardando</h3>
-              <span class="muted mono" id="missions-meta">--</span>
-            </div>
-            <div id="missions-list" class="scroll-list"></div>
-          </div>
         </div>
       </div>
+    </main>
 
-      <div id="tab-done" class="panel">
-        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-          <input id="done-filter" oninput="renderDoneMissions()" placeholder="Filtrar concluídas por palavra-chave ou squad..." style="flex:1;margin-bottom:0;" />
-          <span class="muted mono" id="done-meta">0 concluídas</span>
-        </div>
-        <div id="done-list" class="scroll-list"></div>
+    <aside class="right-rail">
+      <div class="bento-stats">
+        <div class="bento" data-tip="Missões já concluídas."><div class="bento-lbl">Concluídas</div><div class="bento-val mono" style="color:var(--emerald);" id="st-done">0</div></div>
+        <div class="bento" data-tip="Fontes indexadas no RAG."><div class="bento-lbl">Base RAG</div><div class="bento-val mono" style="color:var(--amber);" id="st-rag">0</div></div>
+        <div class="bento" data-tip="Eventos de auditoria."><div class="bento-lbl">Auditoria</div><div class="bento-val mono" style="color:var(--cyan);" id="st-audit">0</div></div>
       </div>
-
-      <div id="tab-deliverables" class="panel">
-        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-          <h3 style="margin:0;font-size:14px;">Arquivos Gerados pelos Squads (<code>deliverables/</code>)</h3>
-          <span class="muted mono" id="deliv-count">0 arquivos</span>
+      <div class="live-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span class="badge b-info mono" id="active-stage">IDLE</span>
+          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;" data-tip="Executa todas as missões pendentes na fila." onclick="apiPost('/queue/run-all')">Executar Tudo</button>
         </div>
-        <div id="deliverables-list" class="scroll-list"></div>
+        <div id="active-desc" style="color:var(--muted);font-size:12px;">Constelação pronta. Digite na barra abaixo para começar.</div>
       </div>
-
-      <div id="tab-rag" class="panel">
-        <div class="grid-2">
-          <div>
-            <h3 style="margin:0 0 10px;font-size:14px;">Busca Semântica Local (SQLite FTS5)</h3>
-            <div class="row">
-              <input id="rag-q" placeholder="Pesquisar conceitos, papéis, citações..." style="flex:1;margin-bottom:0;" />
-              <button onclick="searchKnowledge()">Buscar</button>
-            </div>
-            <div id="rag-results" class="scroll-list" style="margin-top:10px;max-height:320px;"></div>
-          </div>
-          <div>
-            <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-              <h3 style="margin:0;font-size:14px;">Pipeline Científico (arXiv + OpenAlex)</h3>
-              <span class="mono badge b-info" id="res-progress-label">0 / 120</span>
-            </div>
-            <div class="progress-track" style="margin-bottom:10px;"><div id="res-progress-fill" class="progress-fill" style="width:0%;"></div></div>
-            <div class="row" style="margin-bottom:10px;">
-              <select id="res-squad" style="flex:1;margin-bottom:0;"></select>
-              <button data-tip="Busca 3 artigos novos no arXiv e 3 no OpenAlex para o squad selecionado." onclick="discoverResearch()">Coletar 3 Fontes</button>
-            </div>
-            <div id="coverage-list" class="scroll-list" style="max-height:280px;"></div>
-          </div>
-        </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;">Fluxo Cognitivo</span>
+        <span class="mono" style="font-size:11px;color:var(--muted);" id="events-count">0</span>
       </div>
+      <div id="stream-list" class="stream"></div>
+    </aside>
+  </div>
 
-      <div id="tab-squads" class="panel">
-        <div id="squad-detail" class="item-card" style="margin-bottom:12px;">
-          <span class="muted">Clique em qualquer squad na constelação ou abaixo para inspecionar líder, especialistas e ferramentas.</span>
-        </div>
-        <div id="squads-list" class="grid-2"></div>
-      </div>
-    </section>
-  </main>
-
-  <div id="mission-modal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(3,6,14,0.84);backdrop-filter:blur(6px);padding:24px;overflow-y:auto;">
-    <div class="card" style="max-width:920px;margin:16px auto;max-height:90vh;overflow-y:auto;border-color:var(--cyan);">
-      <div class="card-head">
-        <h2 id="modal-title">Inspetor de Entrega</h2>
-        <button class="sec" onclick="closeModal()">Fechar</button>
+  <!-- MODAL UNIFICADO -->
+  <div id="mission-modal" style="display:none;position:fixed;inset:0;z-index:80;background:rgba(3,5,10,0.82);backdrop-filter:blur(10px);padding:24px;overflow-y:auto;">
+    <div class="glass-card" style="max-width:900px;margin:16px auto;border-color:rgba(56,189,248,0.45);padding:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 id="modal-title" style="margin:0;font-size:16px;">Entrega</h2>
+        <button class="btn btn-ghost" onclick="closeModal()">Fechar</button>
       </div>
       <div id="modal-body"></div>
     </div>
   </div>
   <div id="ai-tooltip"></div>
   <div id="tour-box">
-    <div class="row" style="justify-content:space-between;margin-bottom:6px;">
-      <b id="tour-title" style="color:var(--cyan);font-size:14px;">Guia</b>
-      <span class="mono muted" id="tour-step-ind">1/5</span>
-    </div>
-    <div id="tour-text" style="font-size:13px;line-height:1.5;color:#dbe6ff;margin-bottom:12px;"></div>
-    <div class="row" style="justify-content:space-between;">
-      <button class="sec" onclick="endTour()">Fechar</button>
-      <div class="row"><button class="sec" onclick="prevTour()">Anterior</button><button onclick="nextTour()">Próximo</button></div>
-    </div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><b id="tour-title" style="color:var(--cyan);font-size:13.5px;">Guia</b><span class="mono" style="color:var(--muted);font-size:11.5px;" id="tour-step-ind">1/5</span></div>
+    <div id="tour-text" style="font-size:12.5px;line-height:1.5;color:#dbe6ff;margin-bottom:12px;"></div>
+    <div style="display:flex;justify-content:space-between;"><button class="btn btn-ghost" onclick="endTour()">Fechar</button><div style="display:flex;gap:6px;"><button class="btn btn-ghost" onclick="prevTour()">Anterior</button><button class="btn btn-primary" onclick="nextTour()">Próximo</button></div></div>
   </div>
   <script>
     let SQUADS = [], MISSIONS = [], SELECTED_SQUAD = null, ACTIVE_MIND = null, EVENTS = [], CURRENT_MODAL_TEXT = "";
@@ -298,134 +410,162 @@
       product_saas: "11 Micro-SaaS", research_career: "12 Pesquisa",
     };
     const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    function switchTab(id, btn) {
-      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById("tab-" + id).classList.add("active");
+
+    function switchView(id, btn) {
+      document.querySelectorAll(".dock-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("view-" + id).classList.add("active");
+      if (id === "canvas" && SQUADS.length) buildConstellation();
     }
+
     async function apiGet(url) { return (await fetch(url)).json(); }
     async function apiPost(url, body) {
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
       await refreshAll();
       return r.json();
     }
-    function badgeClass(status) {
-      if (["completed", "completed_simulated", "approved"].includes(status)) return "b-ok";
-      if (["awaiting_approval", "queued", "running", "pending"].includes(status)) return "b-warn";
+    function badgeClass(s) {
+      if (["completed", "completed_simulated", "approved"].includes(s)) return "b-ok";
+      if (["awaiting_approval", "queued", "running", "pending"].includes(s)) return "b-warn";
       return "b-err";
     }
 
+    // === 2026 INTERACTIVE PAN & ZOOM CONSTELLATION ===
     const canvas = document.getElementById("symbiosis-canvas");
     const ctx = canvas.getContext("2d");
     let GRAPH_NODES = [], GRAPH_EDGES = [], HOVER_NODE = null, TICK = 0;
+    let CAM = { x: 0, y: 0, zoom: 1 };
+    let DRAG = { active: false, sx: 0, sy: 0, cx: 0, cy: 0 };
+
+    function resetView() { CAM = { x: 0, y: 0, zoom: 1 }; }
 
     function buildConstellation() {
-      const w = canvas.clientWidth || 720, h = canvas.clientHeight || 420;
+      const w = canvas.clientWidth || 720, h = canvas.clientHeight || 560;
       canvas.width = w * window.devicePixelRatio; canvas.height = h * window.devicePixelRatio;
       ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
-      const cx = w / 2, cy = h / 2;
-      GRAPH_NODES = [{ id: "orchestrator", label: "MASTER", sub: "ORCHESTRATOR", x: cx, y: cy, baseX: cx, baseY: cy, r: 22, color: "#f59e0b", tip: "Cérebro Central: planeja, roteia missões e coordena os 12 squads." }];
+      const cx = 0, cy = -24;
+      GRAPH_NODES = [{ id: "orchestrator", label: "MASTER", x: cx, y: cy, baseX: cx, baseY: cy, r: 22, color: "#f59e0b", tip: "Cérebro Central: roteia, prioriza e sincroniza os 12 squads." }];
       GRAPH_EDGES = [];
-      const rx = Math.min(w * 0.36, 250), ry = Math.min(h * 0.35, 145);
+      const rx = Math.min(w * 0.34, 260), ry = Math.min(h * 0.30, 175);
       SQUADS.forEach((s, i) => {
         const ang = (i / Math.max(1, SQUADS.length)) * Math.PI * 2 - Math.PI / 2;
         const bx = cx + Math.cos(ang) * rx, by = cy + Math.sin(ang) * ry;
-        GRAPH_NODES.push({ id: s.id, label: SHORT_NAMES[s.id] || s.id, sub: s.leader, x: bx, y: by, baseX: bx, baseY: by, r: 12, color: "#38bdf8", phase: i * 0.7, tip: `${s.name} — Líder: ${s.leader}. Clique para inspecionar.` });
+        GRAPH_NODES.push({ id: s.id, label: SHORT_NAMES[s.id] || s.id, x: bx, y: by, baseX: bx, baseY: by, r: 11, color: "#38bdf8", phase: i * 0.7, tip: `${s.name} — Líder: ${s.leader}. Clique para ver detalhes.` });
         GRAPH_EDGES.push({ a: "orchestrator", b: s.id });
         if (s.review_squad_id) GRAPH_EDGES.push({ a: s.id, b: s.review_squad_id, subtle: true });
-        for (let k = 0; k < 2; k++) {
-          const satAng = ang + (k === 0 ? -0.22 : 0.22), dist = 42 + k * 14;
+        for (let k = 0; k < 3; k++) {
+          const satAng = ang + (k - 1) * 0.25, dist = 42 + (k % 2) * 16;
           const sid = `mem_${s.id}_${k}`;
-          GRAPH_NODES.push({ id: sid, label: "", sub: "", x: bx + Math.cos(satAng) * dist, y: by + Math.sin(satAng) * dist, baseX: bx + Math.cos(satAng) * dist, baseY: by + Math.sin(satAng) * dist, r: 3.5, color: "#a78bfa", phase: i + k * 1.3, tip: `Cluster de Memória & Artigos (${s.name})` });
+          GRAPH_NODES.push({ id: sid, label: "", x: bx + Math.cos(satAng) * dist, y: by + Math.sin(satAng) * dist, baseX: bx + Math.cos(satAng) * dist, baseY: by + Math.sin(satAng) * dist, r: 3, color: "#a78bfa", phase: i + k * 1.4, tip: `Memória & Artigos (${s.name})` });
           GRAPH_EDGES.push({ a: s.id, b: sid, subtle: true });
         }
       });
     }
 
     function animateConstellation() {
-      TICK += 0.025;
-      const w = canvas.clientWidth || 720, h = canvas.clientHeight || 420;
+      TICK += 0.022;
+      const w = canvas.clientWidth || 720, h = canvas.clientHeight || 560;
+      ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
       ctx.clearRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(w / 2 + CAM.x, h / 2 + CAM.y);
+      ctx.scale(CAM.zoom, CAM.zoom);
+
       GRAPH_NODES.forEach(n => {
         if (n.id !== "orchestrator") {
-          n.x = n.baseX + Math.sin(TICK + (n.phase || 0)) * (n.r > 6 ? 3.5 : 5);
-          n.y = n.baseY + Math.cos(TICK * 0.85 + (n.phase || 0)) * (n.r > 6 ? 3.5 : 5);
+          n.x = n.baseX + Math.sin(TICK + (n.phase || 0)) * (n.r > 6 ? 3 : 4.5);
+          n.y = n.baseY + Math.cos(TICK * 0.85 + (n.phase || 0)) * (n.r > 6 ? 3 : 4.5);
         }
       });
       const byId = Object.fromEntries(GRAPH_NODES.map(n => [n.id, n]));
       const activeSrc = ACTIVE_MIND?.source, activeTgt = ACTIVE_MIND?.target;
+
       GRAPH_EDGES.forEach(e => {
         const na = byId[e.a], nb = byId[e.b]; if (!na || !nb) return;
         const isActive = (activeSrc === e.a && activeTgt === e.b) || (activeSrc === e.b && activeTgt === e.a);
-        ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.lineTo(nb.x, nb.y);
-        ctx.strokeStyle = isActive ? "#10b981" : (e.subtle ? "rgba(167,139,250,0.14)" : "rgba(56,189,248,0.22)");
-        ctx.lineWidth = isActive ? 2.4 : (e.subtle ? 0.8 : 1.1);
+        const mx = (na.x + nb.x) / 2 + (nb.y - na.y) * 0.08;
+        const my = (na.y + nb.y) / 2 - (nb.x - na.x) * 0.08;
+        ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.quadraticCurveTo(mx, my, nb.x, nb.y);
+        ctx.strokeStyle = isActive ? "#10b981" : (e.subtle ? "rgba(167,139,250,0.12)" : "rgba(56,189,248,0.22)");
+        ctx.lineWidth = isActive ? 2.5 : (e.subtle ? 0.75 : 1.15);
         ctx.stroke();
+
         if (isActive) {
-          const t = (TICK * 0.7) % 1, p1 = byId[activeSrc], p2 = byId[activeTgt];
+          const t = (TICK * 0.75) % 1, p1 = byId[activeSrc], p2 = byId[activeTgt];
           if (p1 && p2) {
-            ctx.beginPath(); ctx.arc(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t, 4.5, 0, Math.PI * 2);
-            ctx.fillStyle = "#34d399"; ctx.shadowColor = "#34d399"; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0;
+            const pmx = (p1.x + p2.x) / 2 + (p2.y - p1.y) * 0.08;
+            const pmy = (p1.y + p2.y) / 2 - (p2.x - p1.x) * 0.08;
+            const px = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * pmx + t * t * p2.x;
+            const py = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * pmy + t * t * p2.y;
+            ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.fillStyle = "#34d399"; ctx.shadowColor = "#34d399"; ctx.shadowBlur = 16; ctx.fill(); ctx.shadowBlur = 0;
           }
         }
       });
+
       GRAPH_NODES.forEach(n => {
         const isAct = activeSrc === n.id || activeTgt === n.id, isSel = SELECTED_SQUAD === n.id, isHov = HOVER_NODE && HOVER_NODE.id === n.id;
-        ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (isAct ? 3 : 0), 0, Math.PI * 2);
-        ctx.fillStyle = isAct ? "#10b981" : n.color;
-        if (isAct || isHov || n.id === "orchestrator") { ctx.shadowColor = isAct ? "#10b981" : n.color; ctx.shadowBlur = isAct ? 18 : 12; }
-        ctx.fill(); ctx.shadowBlur = 0;
+        if (isAct || n.id === "orchestrator" || isHov) {
+          const grad = ctx.createRadialGradient(n.x, n.y, 1, n.x, n.y, n.r * 2.4);
+          grad.addColorStop(0, isAct ? "rgba(16,185,129,0.45)" : (n.id === "orchestrator" ? "rgba(245,158,11,0.4)" : "rgba(56,189,248,0.35)"));
+          grad.addColorStop(1, "transparent");
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 2.4, 0, Math.PI * 2); ctx.fillStyle = grad; ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (isAct ? 2.5 : 0), 0, Math.PI * 2);
+        ctx.fillStyle = isAct ? "#10b981" : n.color; ctx.fill();
         if (isSel) { ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.stroke(); }
         if (n.label) {
-          ctx.font = n.id === "orchestrator" ? "700 11px system-ui" : "600 10.5px system-ui";
-          ctx.fillStyle = "#e6ecf8"; ctx.textAlign = "center"; ctx.fillText(n.label, n.x, n.y + n.r + 13);
+          ctx.font = n.id === "orchestrator" ? "700 11px Inter,system-ui" : "600 10.5px Inter,system-ui";
+          ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "center"; ctx.fillText(n.label, n.x, n.y + n.r + 14);
         }
       });
+
+      ctx.restore();
       requestAnimationFrame(animateConstellation);
     }
 
-    canvas.addEventListener("mousemove", (e) => {
-      const rect = canvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
-      HOVER_NODE = GRAPH_NODES.find(n => Math.hypot(n.x - mx, n.y - my) <= Math.max(12, n.r + 5)) || null;
+    function screenToWorld(cx, cy) {
+      const w = canvas.clientWidth || 720, h = canvas.clientHeight || 560;
+      return { x: (cx - w / 2 - CAM.x) / CAM.zoom, y: (cy - h / 2 - CAM.y) / CAM.zoom };
+    }
+    canvas.addEventListener("mousedown", e => { DRAG = { active: true, sx: e.clientX, sy: e.clientY, cx: CAM.x, cy: CAM.y }; });
+    window.addEventListener("mouseup", () => { DRAG.active = false; });
+    canvas.addEventListener("wheel", e => { e.preventDefault(); CAM.zoom = Math.max(0.55, Math.min(2.4, CAM.zoom * (e.deltaY < 0 ? 1.08 : 0.92))); }, { passive: false });
+    canvas.addEventListener("mousemove", e => {
+      if (DRAG.active) { CAM.x = DRAG.cx + (e.clientX - DRAG.sx); CAM.y = DRAG.cy + (e.clientY - DRAG.sy); return; }
+      const rect = canvas.getBoundingClientRect(), wp = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      HOVER_NODE = GRAPH_NODES.find(n => Math.hypot(n.x - wp.x, n.y - wp.y) <= Math.max(13, n.r + 5)) || null;
       const tip = document.getElementById("ai-tooltip");
       if (HOVER_NODE && HOVER_NODE.tip) {
         tip.textContent = HOVER_NODE.tip; tip.style.display = "block";
-        tip.style.left = Math.min(window.innerWidth - 310, e.clientX + 14) + "px";
-        tip.style.top = Math.min(window.innerHeight - 100, e.clientY + 14) + "px";
+        tip.style.left = Math.min(window.innerWidth - 300, e.clientX + 14) + "px";
+        tip.style.top = Math.min(window.innerHeight - 90, e.clientY + 14) + "px";
       }
     });
-    canvas.addEventListener("click", () => { if (HOVER_NODE && SQUADS.some(s => s.id === HOVER_NODE.id)) selectSquad(HOVER_NODE.id); });
-
-    function selectSquad(id) {
-      SELECTED_SQUAD = id;
-      const s = SQUADS.find(x => x.id === id);
-      if (s) {
-        document.getElementById("squad-detail").innerHTML = `
-          <div class="row" style="justify-content:space-between;"><b>${esc(s.name)} <span class="badge b-info mono">${esc(s.id)}</span></b><span class="muted">Revisor: <b>${esc(s.review_squad_id)}</b></span></div>
-          <div style="margin-top:6px;"><b>Líder:</b> ${esc(s.leader)}</div>
-          <div style="margin-top:4px;"><b>Especialistas:</b> ${esc(s.specialists.join(" • "))}</div>
-          <div style="margin-top:4px;"><b>Ferramentas:</b> <span class="mono">${esc(s.allowed_tools.join(", "))}</span></div>
-          <div class="muted" style="margin-top:6px;">${esc(s.system_prompt)}</div>`;
+    canvas.addEventListener("click", () => {
+      if (HOVER_NODE && SQUADS.some(s => s.id === HOVER_NODE.id)) {
+        SELECTED_SQUAD = HOVER_NODE.id;
+        switchView("squads", document.querySelector('[data-view="squads"]'));
       }
-    }
+    });
 
     function renderStream() {
       const el = document.getElementById("stream-list");
-      document.getElementById("events-count").textContent = `${EVENTS.length} eventos`;
-      el.innerHTML = [...EVENTS].reverse().map(ev => `<div class="evt ${ev.stage || ""}"><div class="evt-top mono"><span><b>${esc(ev.source)}</b> → <b>${esc(ev.target)}</b></span><span>${(ev.timestamp || "").slice(11, 19)}</span></div><div>${esc(ev.message)}</div></div>`).join("");
+      document.getElementById("events-count").textContent = EVENTS.length;
+      el.innerHTML = [...EVENTS].reverse().map(ev => `<div class="evt ${ev.stage || ""}"><div style="display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin-bottom:2px;" class="mono"><span><b>${esc(ev.source)}</b> → <b>${esc(ev.target)}</b></span><span>${(ev.timestamp || "").slice(11, 19)}</span></div><div>${esc(ev.message)}</div></div>`).join("");
       const stEl = document.getElementById("active-stage"), descEl = document.getElementById("active-desc");
-      if (ACTIVE_MIND) { stEl.textContent = (ACTIVE_MIND.stage || "ACTIVE").toUpperCase(); descEl.textContent = ACTIVE_MIND.message || `${ACTIVE_MIND.source} -> ${ACTIVE_MIND.target}`; }
-      else { stEl.textContent = "IDLE"; descEl.textContent = "Constelação pronta. Despache uma missão ou ative o worker."; }
+      if (ACTIVE_MIND) { stEl.textContent = (ACTIVE_MIND.stage || "ACTIVE").toUpperCase(); descEl.textContent = ACTIVE_MIND.message || `${ACTIVE_MIND.source} → ${ACTIVE_MIND.target}`; }
+      else { stEl.textContent = "IDLE"; descEl.textContent = "Constelação pronta. Digite na barra abaixo para começar."; }
     }
 
     async function createMission(runNow = false) {
       const objective = document.getElementById("obj").value.trim();
-      if (objective.length < 8) { alert("Objetivo precisa ter ao menos 8 caracteres."); return; }
+      if (objective.length < 8) { alert("Descreva o objetivo com pelo menos 8 caracteres."); return; }
       const payload = { objective, risk: document.getElementById("risk").value, priority: document.getElementById("prio").value, require_review: document.getElementById("req-rev").checked };
       if (document.getElementById("m-squad").value) payload.squad_id = document.getElementById("m-squad").value;
       if (document.getElementById("m-provider").value) payload.provider = document.getElementById("m-provider").value;
-      if (document.getElementById("dep-id").value) payload.depends_on_id = Number(document.getElementById("dep-id").value);
       const created = await apiPost("/missions", payload);
       document.getElementById("obj").value = "";
       if (runNow && created && created.id) { await apiPost(`/missions/${created.id}/run`); await openMissionModal(created.id); }
@@ -443,16 +583,16 @@
       const delivLink = m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>` : "";
       const stepBadges = (d.steps || []).map(st => `<span class="badge b-info mono">${esc(st.title)}</span>`).join(" ");
       document.getElementById("modal-body").innerHTML = `
-        <div class="row" style="justify-content:space-between;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div class="row">${delivLink}<button class="okbtn" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
-        <div class="row" style="margin-bottom:8px;">${stepBadges || '<span class="muted">Sem etapas ainda</span>'}</div>
-        <pre class="modal-pre" style="max-height:62vh;user-select:text;">${esc(m.result || "(Ainda não executada)")}</pre>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="flex:1;font-size:13px;"><b>Objetivo:</b> ${esc(m.objective)}</div><div style="display:flex;gap:8px;">${delivLink}<button class="btn btn-ok" onclick="copyModalText(this)">Copiar Entrega</button></div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${stepBadges || '<span style="color:var(--muted);font-size:12px;">Sem etapas ainda</span>'}</div>
+        <pre class="modal-pre">${esc(m.result || "(Ainda não executada)")}</pre>
         ${m.review_notes ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Revisão Cruzada (${esc(m.review_status)})</summary><pre class="modal-pre">${esc(m.review_notes)}</pre></details>` : ""}`;
       document.getElementById("mission-modal").style.display = "block";
     }
     async function searchKnowledge() {
       const q = document.getElementById("rag-q").value.trim(); if (!q) return;
       const data = await apiGet("/knowledge/search?q=" + encodeURIComponent(q));
-      document.getElementById("rag-results").innerHTML = data.results.length ? data.results.map(x => `<div class="item-card"><b class="mono" style="font-size:11.5px;">${esc(x.citation)}</b><pre>${esc(x.snippet)}</pre></div>`).join("") : `<div class="muted">Nenhum resultado.</div>`;
+      document.getElementById("rag-results").innerHTML = data.results.length ? data.results.map(x => `<div class="glass-card"><b class="mono" style="font-size:11.5px;color:var(--cyan);">${esc(x.citation)}</b><p style="font-size:12.5px;color:#cbd5e1;margin:8px 0 0;line-height:1.5;">${esc(x.snippet)}</p></div>`).join("") : `<div style="color:var(--muted);">Nenhum resultado.</div>`;
     }
     async function discoverResearch() {
       const squad_id = document.getElementById("res-squad").value;
@@ -469,10 +609,10 @@
       SQUADS = squads; MISSIONS = missions;
       if (firstLoad) buildConstellation();
 
-      document.getElementById("top-ram").textContent = `${sys.resources.ram_available_mb} MB (${sys.resources.ram_used_pct}%)`;
+      document.getElementById("top-ram").textContent = `${sys.resources.ram_available_mb} MB`;
       document.getElementById("top-cpu").textContent = `${sys.resources.cpu_used_pct}%`;
       document.getElementById("ollama-dot").className = "dot " + (sys.ollama.online ? "ok" : "warn");
-      document.getElementById("top-ollama").textContent = sys.ollama.online ? (sys.ollama.models[0] || "Ollama ON") : "Simulação";
+      document.getElementById("top-ollama").textContent = sys.ollama.online ? (sys.ollama.models[0] || "Ollama") : "Simulação";
       document.getElementById("top-worker").textContent = sys.worker.running ? `ON (${sys.worker.ticks_count})` : "OFF";
 
       const isDone = m => m.status === "completed" || m.status === "completed_simulated";
@@ -484,43 +624,36 @@
       document.getElementById("st-rag").textContent = cov.total_sources;
       document.getElementById("st-audit").textContent = rep.audit_events_total;
 
-      document.getElementById("missions-meta").textContent = `Ativas: ${activeMissions.length}`;
-      document.getElementById("missions-list").innerHTML = activeMissions.length ? activeMissions.slice(0, 20).map(m => `
-        <div class="item-card"><div class="row" style="justify-content:space-between;"><b class="mono">#${m.id} [${m.squad_id}] • ${m.priority}</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
-        <div style="margin-top:5px;">${esc(m.objective)}</div><div class="row" style="margin-top:8px;">
-        <button class="sec" onclick="apiPost('/missions/${m.id}/run')">Executar</button><button class="sec" onclick="openMissionModal(${m.id})">Detalhes</button>
-        ${m.status === "awaiting_approval" ? `<button class="okbtn" onclick="apiPost('/missions/${m.id}/approve', {note:'Aprovado no painel'})">Aprovar</button>` : ""}</div></div>`).join("") : `<div class="muted">Nenhuma missão pendente.</div>`;
+      document.getElementById("missions-list").innerHTML = activeMissions.length ? activeMissions.map(m => `
+        <div class="glass-card"><div style="display:flex;justify-content:space-between;align-items:center;"><b class="mono" style="font-size:12px;">#${m.id} • ${m.squad_id}</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
+        <p style="font-size:13px;margin:8px 0 12px;line-height:1.45;">${esc(m.objective)}</p>
+        <div style="display:flex;gap:6px;"><button class="btn btn-primary" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/run')">Executar</button><button class="btn btn-ghost" style="padding:5px 11px;" onclick="openMissionModal(${m.id})">Detalhes</button>${m.status === "awaiting_approval" ? `<button class="btn btn-ok" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/approve', {note:'Aprovado'})">Aprovar</button>` : ""}</div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão pendente na fila.</div>`;
 
       window.renderDoneMissions = function() {
         const q = (document.getElementById("done-filter")?.value || "").toLowerCase().trim();
         const list = doneMissions.filter(m => !q || m.objective.toLowerCase().includes(q) || m.squad_id.toLowerCase().includes(q));
-        document.getElementById("done-meta").textContent = `${list.length} concluída(s)`;
         document.getElementById("done-list").innerHTML = list.length ? list.map(m => `
-          <div class="item-card"><div class="row" style="justify-content:space-between;"><b class="mono">#${m.id} [${m.squad_id}]</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
-          <div style="margin-top:5px;font-weight:500;">${esc(m.objective)}</div><div class="row" style="margin-top:8px;">
-          <button onclick="openMissionModal(${m.id})">Ver Entrega Completa</button>
-          ${m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>` : ""}
-          <button class="sec" onclick="apiPost('/missions/${m.id}/review')">Revisar</button></div></div>`).join("") : `<div class="muted">Nenhuma concluída.</div>`;
+          <div class="glass-card"><div style="display:flex;justify-content:space-between;align-items:center;"><b class="mono" style="font-size:12px;">#${m.id} • ${m.squad_id}</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
+          <p style="font-size:13px;margin:8px 0 12px;line-height:1.45;">${esc(m.objective)}</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary" style="padding:5px 11px;" onclick="openMissionModal(${m.id})">Ver Entrega</button>${m.deliverable_path ? `<a class="btn btn-ok" style="padding:5px 11px;" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : ""}<button class="btn btn-ghost" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/review')">Revisar</button></div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão concluída encontrada.</div>`;
       };
       window.renderDoneMissions();
 
-      const pct = Math.min(100, Math.round((cov.total_sources / cov.target_total) * 100));
-      document.getElementById("res-progress-label").textContent = `${cov.total_sources} / ${cov.target_total} (${pct}%)`;
-      document.getElementById("res-progress-fill").style.width = pct + "%";
-      document.getElementById("coverage-list").innerHTML = cov.domains.map(d => `<div class="item-card row" style="justify-content:space-between;padding:8px 10px;"><span>${esc(d.name)}</span><span class="mono badge ${d.sources_count >= d.target ? "b-ok" : "b-info"}">${d.sources_count} / ${d.target}</span></div>`).join("");
+      document.getElementById("res-progress-label").textContent = `${cov.total_sources} / ${cov.target_total}`;
+      document.getElementById("coverage-list").innerHTML = cov.domains.map(d => `<div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;"><span style="font-size:13px;">${esc(d.name)}</span><span class="mono badge ${d.sources_count >= d.target ? "b-ok" : "b-info"}">${d.sources_count} / ${d.target}</span></div>`).join("");
       const selM = document.getElementById("m-squad"), selR = document.getElementById("res-squad");
       if (selM.options.length <= 1) squads.forEach(s => selM.add(new Option(s.name, s.id)));
       if (!selR.options.length) squads.forEach(s => selR.add(new Option(s.name, s.id)));
-      document.getElementById("squads-list").innerHTML = squads.map(s => `<div class="item-card" style="cursor:pointer;" onclick="selectSquad('${s.id}')"><div class="row" style="justify-content:space-between;"><b>${esc(s.name)}</b><span class="badge b-info mono">${esc(s.id)}</span></div><div class="muted" style="margin-top:4px;">Líder: ${esc(s.leader)}</div><div class="muted">${esc(s.mission)}</div></div>`).join("");
+      document.getElementById("squads-list").innerHTML = squads.map(s => `<div class="glass-card" style="${SELECTED_SQUAD === s.id ? "border-color:var(--amber);" : ""}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${esc(s.name)}</b><span class="badge b-info mono">${esc(s.id)}</span></div><div style="font-size:12px;color:var(--cyan);margin-top:6px;">${esc(s.leader)}</div><p style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${esc(s.mission)}</p><div class="mono" style="font-size:11px;color:var(--muted);">Revisor: ${esc(s.review_squad_id)}</div></div>`).join("");
       document.getElementById("deliv-count").textContent = `${delivs.count} arquivo(s)`;
-      document.getElementById("deliverables-list").innerHTML = delivs.deliverables.length ? delivs.deliverables.map(df => `<div class="item-card row" style="justify-content:space-between;"><div><b class="mono">${esc(df.filename)}</b><div class="muted mono">${esc(df.path)} • ${df.size_bytes} bytes</div></div><a class="badge b-info" href="${df.url}" target="_blank">Abrir Entregável</a></div>`).join("") : `<div class="muted">Nenhum entregável.</div>`;
+      document.getElementById("deliverables-list").innerHTML = delivs.deliverables.length ? delivs.deliverables.map(df => `<div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;"><div><b class="mono" style="font-size:12.5px;">${esc(df.filename)}</b><div class="mono" style="font-size:11px;color:var(--muted);margin-top:3px;">${df.size_bytes} bytes</div></div><a class="btn btn-primary" style="padding:5px 11px;" href="${df.url}" target="_blank">Abrir</a></div>`).join("") : `<div style="color:var(--muted);">Nenhum entregável ainda.</div>`;
     }
 
     function connectSSE() {
       const es = new EventSource("/events/stream"), dot = document.getElementById("sse-dot"), lbl = document.getElementById("sse-label");
-      es.onopen = () => { dot.className = "dot live"; lbl.textContent = "SIMBIOSE LIVE"; };
-      es.onerror = () => { dot.className = "dot warn"; lbl.textContent = "RECONECTANDO..."; };
-      es.onmessage = (e) => {
+      es.onopen = () => { dot.className = "dot live"; lbl.textContent = "LIVE"; };
+      es.onerror = () => { dot.className = "dot warn"; lbl.textContent = "RECONECTANDO"; };
+      es.onmessage = e => {
         const data = JSON.parse(e.data);
         if (data.type === "snapshot") { ACTIVE_MIND = data.active_mind; EVENTS = data.recent || []; renderStream(); }
         else if (data.type === "heartbeat") { ACTIVE_MIND = data.active_mind; renderStream(); }
@@ -534,20 +667,20 @@
     }
 
     const tipEl = document.getElementById("ai-tooltip");
-    document.addEventListener("mousemove", (e) => {
+    document.addEventListener("mousemove", e => {
       const target = e.target.closest("[data-tip]");
       if (!target) { if (!HOVER_NODE) tipEl.style.display = "none"; return; }
       tipEl.textContent = target.getAttribute("data-tip"); tipEl.style.display = "block";
-      tipEl.style.left = Math.min(window.innerWidth - 310, e.clientX + 14) + "px";
-      tipEl.style.top = Math.min(window.innerHeight - 100, e.clientY + 14) + "px";
+      tipEl.style.left = Math.min(window.innerWidth - 300, e.clientX + 14) + "px";
+      tipEl.style.top = Math.min(window.innerHeight - 90, e.clientY + 14) + "px";
     });
 
     const TOUR_STEPS = [
-      { sel: ".telemetry-bar", title: "1. Telemetria & Worker", text: "Acompanhe RAM livre, CPU, Ollama online e controle o Worker autônomo em segundo plano." },
-      { sel: "#symbiosis-canvas", title: "2. Constelação Segundo Cérebro", text: "O Orquestrador central (âmbar) conecta-se aos 12 squads (ciano) e aos clusters de memória (roxo). Pulsos verdes viajam pelas sinapses ao vivo." },
-      { sel: "#stream-list", title: "3. Fluxo Cognitivo ao Vivo", text: "Mostra cada decisão, busca no RAG (279+ fontes) e inferência em tempo real." },
-      { sel: ".tabs", title: "4. Abas Limpas", text: "Separe o que está na fila ('Nova Missão & Fila') do que já terminou ('Missões Concluídas'), além de 'Entregáveis' e 'RAG'." },
-      { sel: "#obj", title: "5. Executar Agora ou Tudo", text: "Escreva seu objetivo e clique em 'Criar & Executar Agora' ou 'Executar Tudo na Fila'." },
+      { sel: "nav.dock", title: "1. Barra Lateral Rápida", text: "Alterne com 1 clique entre a Constelação Neural, Fila Ativa, Missões Concluídas, Entregáveis, RAG e os 12 Squads." },
+      { sel: "#symbiosis-canvas", title: "2. Constelação 2026 Interativa", text: "Arraste com o mouse, dê zoom com o scroll e veja pulsos verdes viajarem entre o Orquestrador, os Squads e a Memória." },
+      { sel: ".omnibar", title: "3. Barra de Comando Flutuante", text: "Peça qualquer tarefa aqui embaixo como no ChatGPT/Cursor: escolha o provedor (Ollama, OpenAI, Gemini, Claude) e aperte Enter." },
+      { sel: "aside.right-rail", title: "4. Fluxo Cognitivo ao Vivo", text: "Acompanhe cada pensamento, busca no RAG (279+ fontes) e execução em tempo real." },
+      { sel: ".top-pills", title: "5. Telemetria & Worker", text: "Monitore RAM livre, CPU e ligue o Worker para o sistema trabalhar sozinho em segundo plano." },
     ];
     let TOUR_IDX = 0;
     function renderTour() {
@@ -556,11 +689,10 @@
       document.getElementById("tour-title").textContent = step.title;
       document.getElementById("tour-text").textContent = step.text;
       document.getElementById("tour-step-ind").textContent = `${TOUR_IDX + 1}/${TOUR_STEPS.length}`;
-      const target = document.querySelector(step.sel);
-      if (target) { target.classList.add("tour-focus"); target.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      const target = document.querySelector(step.sel); if (target) target.classList.add("tour-focus");
     }
     function startTour() { TOUR_IDX = 0; document.getElementById("tour-box").style.display = "block"; renderTour(); }
-    function nextTour() { if (TOUR_IDX < TOUR_STEPS.length - 1) { TOUR_IDX++; renderTour(); } else { endTour(); } }
+    function nextTour() { if (TOUR_IDX < TOUR_STEPS.length - 1) { TOUR_IDX++; renderTour(); } else endTour(); }
     function prevTour() { if (TOUR_IDX > 0) { TOUR_IDX--; renderTour(); } }
     function endTour() { document.getElementById("tour-box").style.display = "none"; document.querySelectorAll(".tour-focus").forEach(el => el.classList.remove("tour-focus")); }
 

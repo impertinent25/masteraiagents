@@ -12,7 +12,7 @@ def test_dashboard_served():
         with TestClient(app) as c:
             r = c.get("/")
             assert r.status_code == 200
-            assert "Neural Symbiosis Command Center" in r.text
+            assert "2026 Neural Command" in r.text
             assert "symbiosis-canvas" in r.text
 
             m = c.post("/missions", json={"objective": "Testar evento SSE na simbiose", "risk": "low"}).json()
