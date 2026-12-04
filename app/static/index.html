@@ -417,6 +417,9 @@
               <label style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;cursor:pointer;" data-tip="Ativa revisão cruzada por outro squad.">
                 <input id="req-rev" type="checkbox" style="margin:0;" /> Revisão
               </label>
+              <label style="font-size:11.5px;color:var(--cyan);display:inline-flex;align-items:center;gap:4px;cursor:pointer;" data-tip="Divide automaticamente em 3 etapas dependentes (Diagnóstico → Arquitetura → Validação) para máxima qualidade em modelos 7B.">
+                <input id="chain-3x" type="checkbox" checked style="margin:0;" /> Cadeia 3x
+              </label>
             </div>
             <div style="display:flex;gap:6px;">
               <button class="btn btn-ghost" style="padding:6px 11px;" data-tip="Adiciona na fila para rodar depois." onclick="createMission(false)">Enfileirar</button>
@@ -994,9 +997,19 @@
         if (document.getElementById("m-squad").value) payload.squad_id = document.getElementById("m-squad").value;
         if (document.getElementById("m-provider").value) payload.provider = document.getElementById("m-provider").value;
       if (document.getElementById("m-executor").value) payload.target_executor = document.getElementById("m-executor").value;
-        const created = await apiPost("/missions", payload);
-        document.getElementById("obj").value = "";
-        if (runNow && created && created.id) { await apiPost(`/missions/${created.id}/run`); if (payload.target_executor && payload.target_executor !== "master_ai") { await dispatchMission(created.id, payload.target_executor); } await openMissionModal(created.id); }
+        const useChain = document.getElementById("chain-3x")?.checked;
+        if (useChain) {
+          const ch = await apiPost(`/missions/chain?run_now=${runNow ? "true" : "false"}`, payload);
+          document.getElementById("obj").value = "";
+          if (runNow && ch && ch.final_mission_id) {
+            if (payload.target_executor && payload.target_executor !== "master_ai") { await dispatchMission(ch.final_mission_id, payload.target_executor); }
+            await openMissionModal(ch.final_mission_id);
+          }
+        } else {
+          const created = await apiPost("/missions", payload);
+          document.getElementById("obj").value = "";
+          if (runNow && created && created.id) { await apiPost(`/missions/${created.id}/run`); if (payload.target_executor && payload.target_executor !== "master_ai") { await dispatchMission(created.id, payload.target_executor); } await openMissionModal(created.id); }
+        }
       } finally {
         if (runBtn) { runBtn.textContent = origTxt; runBtn.disabled = false; }
       }

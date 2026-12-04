@@ -790,3 +790,45 @@ def learning_summary(limit: int = 20, session: Session = Depends(get_session)):
 def get_subagents(squad_id: Optional[str] = None):
     items = list_subagents_for_squad(squad_id)
     return {"xquads_count": len(items), "total_subagents": sum(i["agents_count"] for i in items), "subagents": items}
+
+
+@app.post("/missions/chain", tags=["Squads & Missões"], summary="Decompõe automaticamente 1 missão em cadeia de 3 etapas dependentes (ideal para modelos 7B/8B)")
+async def create_mission_chain(payload: MissionCreate, run_now: bool = False, session: Session = Depends(get_session)):
+    squad = get_squad(payload.squad_id) if payload.squad_id else route_objective(payload.objective)
+    if not squad:
+        raise HTTPException(400, f"Squad inválido: {payload.squad_id}")
+
+    stages = [
+        ("Etapa 1/3 (Diagnóstico e Contexto)", f"Etapa 1/3 — Diagnóstico e Contexto: Levantar requisitos, restrições e referências do RAG/Obsidian para: {payload.objective}", "master_ai", False),
+        ("Etapa 2/3 (Arquitetura e Plano)", f"Etapa 2/3 — Arquitetura e Plano Concreto: Com base no diagnóstico anterior, estruturar solução técnica executável para: {payload.objective}", "master_ai", False),
+        ("Etapa 3/3 (Validação e Entrega Final)", f"Etapa 3/3 — Validação, Riscos e Entrega Final: Revisar lacunas, critérios de teste e consolidar entrega/handoff para: {payload.objective}", payload.target_executor, payload.require_review or payload.risk in {"high", "critical"}),
+    ]
+
+    created = []
+    prev_id = payload.depends_on_id
+    for label, stage_obj, exec_target, rev_flag in stages:
+        rev_id = squad.review_squad_id if rev_flag else None
+        m = Mission(
+            objective=stage_obj[:4000],
+            risk=payload.risk if exec_target != "master_ai" or label.startswith("Etapa 3") else "low",
+            priority=payload.priority,
+            squad_id=squad.id,
+            depends_on_id=prev_id,
+            provider=payload.provider,
+            target_executor=exec_target,
+            reviewer_squad_id=rev_id,
+            review_status="pending" if rev_id else None,
+        )
+        session.add(m)
+        session.commit()
+        session.refresh(m)
+        prev_id = m.id
+        created.append(m)
+        record_event(session, "mission_created", f"{label} -> {squad.name} (depends_on={m.depends_on_id})", m.id)
+
+    if run_now:
+        for m in created:
+            await execute_mission_record(session, m, squad)
+            session.refresh(m)
+
+    return {"ok": True, "chain": created, "final_mission_id": created[-1].id}

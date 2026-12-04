@@ -48,6 +48,15 @@ def test_v13_v15_security_retry_validation_and_handoff():
                     s.commit()
                 vb = c.post("/research/validate-batch")
                 assert vb.status_code == 200 and vb.json()["newly_validated"] >= 1
+
+                # 4. Auto-chain 3-step decomposition
+                ch = c.post("/missions/chain?run_now=true", json={"objective": "Criar módulo de métricas locais", "risk": "low"})
+                assert ch.status_code == 200
+                chain = ch.json()["chain"]
+                assert len(chain) == 3
+                assert chain[1]["depends_on_id"] == chain[0]["id"]
+                assert chain[2]["depends_on_id"] == chain[1]["id"]
+                assert chain[2]["status"] == "completed_simulated"
         finally:
             db_module.engine.dispose()
             db_module.engine = orig_engine
