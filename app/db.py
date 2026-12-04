@@ -22,6 +22,7 @@ class Mission(SQLModel, table=True):
     review_notes: Optional[str] = None
     attempts: int = 0
     provider: Optional[str] = None
+    ollama_model: Optional[str] = None
     target_executor: Optional[str] = Field(default="master_ai")
     mode: Optional[str] = None
     error: Optional[str] = None
@@ -77,6 +78,7 @@ def _migrate_sqlite_mission_columns():
         "review_notes": "TEXT",
         "attempts": "INTEGER NOT NULL DEFAULT 0",
         "provider": "TEXT",
+        "ollama_model": "TEXT",
         "target_executor": "TEXT DEFAULT 'master_ai'",
         "mode": "TEXT",
         "error": "TEXT",

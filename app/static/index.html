@@ -393,6 +393,7 @@
           <div class="omni-controls">
             <div class="omni-selects">
               <select id="m-squad" class="mini-sel" data-tip="Roteamento automático ou escolha manual de squad."><option value="">Auto Squad</option></select>
+              <select id="m-ollama-model" class="mini-sel" data-tip="Modelo local do Ollama (RX 580 8GB)."></select>
               <select id="m-provider" class="mini-sel" data-tip="Escolha qual IA executa a missão.">
                 <option value="">Ollama (qwen2.5:7b)</option>
                 <option value="openai">OpenAI (.env)</option>
@@ -996,6 +997,7 @@
         const payload = { objective, risk: document.getElementById("risk").value, priority: document.getElementById("prio").value, require_review: document.getElementById("req-rev").checked };
         if (document.getElementById("m-squad").value) payload.squad_id = document.getElementById("m-squad").value;
         if (document.getElementById("m-provider").value) payload.provider = document.getElementById("m-provider").value;
+      if (document.getElementById("m-ollama-model")?.value) payload.ollama_model = document.getElementById("m-ollama-model").value;
       if (document.getElementById("m-executor").value) payload.target_executor = document.getElementById("m-executor").value;
         const useChain = document.getElementById("chain-3x")?.checked;
         if (useChain) {
@@ -1072,6 +1074,16 @@
       document.getElementById("top-cpu").textContent = `${sys.resources.cpu_used_pct}%`;
       document.getElementById("ollama-dot").className = "dot " + (sys.ollama.online ? "ok" : "warn");
       document.getElementById("top-ollama").textContent = sys.ollama.online ? (sys.ollama.models[0] || "Ollama") : "Simulação";
+      const olSel = document.getElementById("m-ollama-model");
+      if (olSel && sys.ollama.online && Array.isArray(sys.ollama.models)) {
+        const cur = olSel.value;
+        const key = sys.ollama.models.join(",");
+        if (olSel.dataset.key !== key) {
+          olSel.dataset.key = key;
+          olSel.innerHTML = sys.ollama.models.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+          if (cur && sys.ollama.models.includes(cur)) olSel.value = cur;
+        }
+      }
       document.getElementById("top-worker").textContent = sys.worker.running ? `ON (${sys.worker.ticks_count})` : "OFF";
 
       const isDone = m => m.status === "completed" || m.status === "completed_simulated";

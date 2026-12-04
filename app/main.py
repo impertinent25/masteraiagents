@@ -156,6 +156,7 @@ class MissionCreate(BaseModel):
     squad_id: Optional[str] = None
     require_review: bool = False
     provider: Optional[str] = Field(default=None, pattern="^(ollama|openai|gemini|anthropic)$")
+    ollama_model: Optional[str] = Field(default=None, max_length=80)
     target_executor: str = Field(default="master_ai", pattern="^(master_ai|antigravity|claude)$")
 
 
@@ -199,6 +200,7 @@ def create_mission(payload: MissionCreate, session: Session = Depends(get_sessio
         squad_id=squad.id,
         depends_on_id=payload.depends_on_id,
         provider=payload.provider,
+        ollama_model=payload.ollama_model,
         target_executor=payload.target_executor,
         reviewer_squad_id=reviewer_id,
         review_status="pending" if reviewer_id else None,
@@ -815,6 +817,7 @@ async def create_mission_chain(payload: MissionCreate, run_now: bool = False, se
             squad_id=squad.id,
             depends_on_id=prev_id,
             provider=payload.provider,
+        ollama_model=payload.ollama_model,
             target_executor=exec_target,
             reviewer_squad_id=rev_id,
             review_status="pending" if rev_id else None,

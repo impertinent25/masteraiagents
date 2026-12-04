@@ -58,6 +58,7 @@ async def run_mission(
     rag_context: str | None = None,
     provider: str | None = None,
     on_progress=None,
+    ollama_model: str | None = None,
 ):
     if risk in {"critical", "high"} and not approved:
         return {
@@ -80,7 +81,7 @@ async def run_mission(
     )
     async with _llm_lock:
         try:
-            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider, on_progress=on_progress)
+            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider, on_progress=on_progress, ollama_model=ollama_model)
             return {"status": "completed", "mode": used_provider, "result": result}
         except LocalModelError as exc:
             if not settings.simulate_if_model_offline:
@@ -168,6 +169,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         rag_context=rag_context,
         provider=mission.provider,
         on_progress=_stream_progress,
+        ollama_model=getattr(mission, 'ollama_model', None),
     )
     duration_ms = int((time.perf_counter() - t0) * 1000)
     mission.status = outcome["status"]

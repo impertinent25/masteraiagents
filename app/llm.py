@@ -16,11 +16,11 @@ def configured_providers() -> dict[str, dict]:
     }
 
 
-async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None) -> str:
+async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None, model_override: Optional[str] = None) -> str:
     import json as _json
     use_stream = on_progress is not None
     payload = {
-        "model": settings.ollama_model,
+        "model": model_override or settings.ollama_model,
         "stream": use_stream,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -119,11 +119,11 @@ async def _generate_anthropic(system_prompt: str, user_prompt: str) -> str:
         return answer[:12000]
 
 
-async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None) -> tuple[str, str]:
+async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None, ollama_model: Optional[str] = None) -> tuple[str, str]:
     chosen = (provider or settings.llm_provider or "ollama").lower()
     try:
         if chosen == "ollama":
-            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress), "ollama"
+            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress, model_override=ollama_model), "ollama"
         if chosen == "openai":
             return await _generate_openai(system_prompt, user_prompt), "openai"
         if chosen == "gemini":
