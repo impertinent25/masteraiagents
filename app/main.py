@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
         await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="1.2.0", lifespan=lifespan)
 
 
 class MissionCreate(BaseModel):
@@ -87,7 +87,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "1.0.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "1.2.0"}
 
 
 @app.get("/squads")

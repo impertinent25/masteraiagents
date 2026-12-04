@@ -13,7 +13,7 @@ def test_dashboard_served():
             r = c.get("/")
             assert r.status_code == 200
             assert "Neural Symbiosis Command Center" in r.text
-            assert "symbiosis-svg" in r.text
+            assert "symbiosis-canvas" in r.text
 
             m = c.post("/missions", json={"objective": "Testar evento SSE na simbiose", "risk": "low"}).json()
             c.post(f"/missions/{m['id']}/run")
