@@ -387,8 +387,23 @@
         <div id="ag-skills" class="bento-grid"></div>
       </section>
 
-      <!-- FLOATING 2026 OMNIBAR -->
+      <!-- FLOATING 2026 OMNIBAR + TRANSLUCENT INLINE CHAT -->
       <div class="omnibar-wrap">
+        <div id="mission-modal" style="display:none;max-width:860px;margin:0 auto 8px;background:rgba(6,10,20,0.58);backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,0.38);border-radius:16px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.55);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="dot live"></span>
+              <h2 id="modal-title" style="margin:0;font-size:13.5px;font-weight:700;color:#f8fafc;">Chat da Missão</h2>
+            </div>
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="startNewMissionChat()" title="Iniciar nova missão">+ Nova</button>
+              <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="toggleChatSize('min')" title="Recolher">─</button>
+              <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="toggleChatSize('expand')" title="Expandir/Normal">⤢</button>
+              <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="closeModal()" title="Fechar">×</button>
+            </div>
+          </div>
+          <div id="modal-body" style="margin-top:8px;"></div>
+        </div>
         <div class="omnibar">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
             <span id="pipeline-badge" class="badge b-info mono" style="font-size:10.5px;">Fluxo: 1º Squads MASTER AI</span>
@@ -457,16 +472,7 @@
     </aside>
   </div>
 
-  <!-- MODAL UNIFICADO -->
-  <div id="mission-modal" style="display:none;position:fixed;inset:0;z-index:80;background:rgba(3,5,10,0.82);backdrop-filter:blur(10px);padding:24px;overflow-y:auto;">
-    <div class="glass-card" style="max-width:900px;margin:16px auto;border-color:rgba(56,189,248,0.45);padding:20px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h2 id="modal-title" style="margin:0;font-size:16px;">Entrega</h2>
-        <button class="btn btn-ghost" onclick="closeModal()">Fechar</button>
-      </div>
-      <div id="modal-body"></div>
-    </div>
-  </div>
+
   <div id="ai-tooltip"></div>
   <div id="fui-toast" style="position:fixed;bottom:22px;right:22px;z-index:250;display:none;max-width:390px;padding:12px 16px;border-radius:12px;background:rgba(10,16,30,0.95);backdrop-filter:blur(16px);border:1px solid var(--cyan);color:var(--text);font-size:12.5px;line-height:1.45;box-shadow:0 16px 40px rgba(0,0,0,0.65);"></div>
   <div id="tour-box">
@@ -997,8 +1003,40 @@
       else { stEl.textContent = "IDLE"; descEl.textContent = "Constelação pronta. Digite na barra abaixo para começar."; }
     }
 
+    let CHAT_PIN_BOTTOM = true, CHAT_SIZE = "normal";
+    function toggleChatSize(mode) {
+      const body = document.getElementById("modal-body");
+      const thr = document.getElementById("chat-thread");
+      if (!body) return;
+      if (mode === "min") {
+        CHAT_SIZE = CHAT_SIZE === "min" ? "normal" : "min";
+        body.style.display = CHAT_SIZE === "min" ? "none" : "block";
+      } else if (mode === "expand") {
+        body.style.display = "block";
+        CHAT_SIZE = CHAT_SIZE === "expand" ? "normal" : "expand";
+        if (thr) thr.style.maxHeight = CHAT_SIZE === "expand" ? "62vh" : "36vh";
+      }
+    }
+    function startNewMissionChat() {
+      closeModal();
+      const el = document.getElementById("obj");
+      if (el) { el.placeholder = "Peça qualquer coisa ao MASTER AI... (Enter para executar agora)"; el.focus(); }
+      updatePipelineBadge();
+    }
+    function scrollToChatBottom() {
+      const thr = document.getElementById("chat-thread");
+      if (thr) { thr.scrollTop = thr.scrollHeight; CHAT_PIN_BOTTOM = true; }
+      const sb = document.getElementById("chat-scroll-btn");
+      if (sb) sb.style.display = "none";
+    }
     async function createMission(runNow = false) {
       const objective = document.getElementById("obj").value.trim();
+      if (runNow && CURRENT_CHAT_MISSION_ID && document.getElementById("mission-modal")?.style.display !== "none") {
+        if (objective.length < 2) return;
+        document.getElementById("obj").value = "";
+        await sendMissionChatMessage(CURRENT_CHAT_MISSION_ID, objective);
+        return;
+      }
       if (objective.length < 8) { showToast("Descreva o objetivo com pelo menos 8 caracteres.", "var(--amber)"); return; }
       const runBtn = document.querySelector(".omnibar .btn-primary");
       const origTxt = runBtn ? runBtn.textContent : "Executar";
@@ -1048,20 +1086,13 @@
       box.style.display = "block";
       textEl.textContent += (evt.meta && evt.meta.token) ? evt.meta.token : (evt.message || "");
       const thr = document.getElementById("chat-thread");
-      if (thr) thr.scrollTop = thr.scrollHeight;
+      if (thr && CHAT_PIN_BOTTOM) thr.scrollTop = thr.scrollHeight;
     }
-    async function sendMissionChat(id) {
-      const inp = document.getElementById("chat-input");
-      const btn = document.getElementById("chat-send-btn");
-      const msg = (inp?.value || "").trim();
-      if (msg.length < 2) return;
-      inp.value = "";
-      inp.disabled = true;
-      if (btn) { btn.disabled = true; btn.textContent = "Pensando..."; }
+    async function sendMissionChatMessage(id, msg) {
       const thr = document.getElementById("chat-thread");
       if (thr) {
         const uDiv = document.createElement("div");
-        uDiv.style.cssText = "align-self:flex-end;max-width:84%;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:10px 13px;font-size:13px;white-space:pre-wrap;";
+        uDiv.style.cssText = "align-self:flex-end;max-width:85%;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.38);border-radius:12px;padding:9px 12px;font-size:13px;white-space:pre-wrap;";
         uDiv.textContent = msg;
         const liveBox = document.getElementById("chat-live-bubble");
         thr.insertBefore(uDiv, liveBox);
@@ -1069,68 +1100,69 @@
           document.getElementById("chat-live-text").textContent = "";
           liveBox.style.display = "block";
         }
+        CHAT_PIN_BOTTOM = true;
         thr.scrollTop = thr.scrollHeight;
       }
-      try {
-        const mod = document.getElementById("m-ollama-model")?.value || null;
-        await apiPost(`/missions/${id}/chat`, { message: msg, ollama_model: mod });
-        await openMissionModal(id, false);
-      } finally {
-        const i2 = document.getElementById("chat-input");
-        const b2 = document.getElementById("chat-send-btn");
-        if (i2) { i2.disabled = false; i2.focus(); }
-        if (b2) { b2.disabled = false; b2.textContent = "Enviar"; }
-      }
+      const mod = document.getElementById("m-ollama-model")?.value || null;
+      await apiPost(`/missions/${id}/chat`, { message: msg, ollama_model: mod });
+      await openMissionModal(id, false);
     }
     async function openMissionModal(id, streamingNow = false) {
       CURRENT_CHAT_MISSION_ID = id;
       const d = await apiGet(`/missions/${id}`), m = d.mission;
       CURRENT_MODAL_TEXT = m.result || "";
-      document.getElementById("modal-title").textContent = `Missão #${m.id} — ${m.squad_id} (${m.status})`;
-      const delivLink = m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Abrir Arquivo</a>` : "";
-      const errBanner = m.error ? `<div class="glass-card" style="margin-bottom:10px;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.08);font-size:12.5px;"><b style="color:var(--amber);">Aviso de Fallback:</b> ${esc(m.error)}</div>` : "";
+      document.getElementById("modal-title").textContent = `Missão #${m.id} • ${m.squad_id} (${m.status})`;
+      const objEl = document.getElementById("obj");
+      if (objEl) objEl.placeholder = `Continue debatendo na Missão #${m.id} (Enter para responder, ou "+ Nova" acima)`;
+      const delivLink = m.deliverable_path ? `<a class="badge b-ok mono" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : "";
+      const errBanner = m.error ? `<div class="glass-card" style="margin-bottom:8px;padding:8px 10px;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.08);font-size:12px;"><b style="color:var(--amber);">Fallback:</b> ${esc(m.error)}</div>` : "";
       const steps = d.steps || [];
       let bubbles = `
-        <div style="align-self:flex-end;max-width:85%;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:10px 13px;font-size:13px;">
-          <div class="mono" style="font-size:10px;color:var(--cyan);margin-bottom:4px;">VOCÊ • OBJETIVO INICIAL</div>
+        <div style="align-self:flex-end;max-width:86%;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.38);border-radius:12px;padding:9px 12px;font-size:12.5px;">
+          <div class="mono" style="font-size:9.5px;color:var(--cyan);margin-bottom:3px;">VOCÊ</div>
           <div style="white-space:pre-wrap;">${esc(m.objective)}</div>
         </div>`;
       if (steps.length) {
         bubbles += steps.map(st => {
           const isUser = st.role === "user";
-          const bg = isUser ? "rgba(56,189,248,0.14)" : "rgba(15,23,42,0.85)";
-          const br = isUser ? "rgba(56,189,248,0.35)" : "rgba(16,185,129,0.28)";
+          const bg = isUser ? "rgba(56,189,248,0.16)" : "rgba(10,16,32,0.72)";
+          const br = isUser ? "rgba(56,189,248,0.38)" : "rgba(16,185,129,0.28)";
           const align = isUser ? "flex-end" : "flex-start";
           const tagCol = isUser ? "var(--cyan)" : "var(--emerald)";
-          return `<div style="align-self:${align};max-width:90%;background:${bg};border:1px solid ${br};border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;">
-            <div class="mono" style="font-size:10px;color:${tagCol};margin-bottom:4px;">${esc(st.title || st.role)}</div>
+          return `<div style="align-self:${align};max-width:92%;background:${bg};border:1px solid ${br};border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.5;">
+            <div class="mono" style="font-size:9.5px;color:${tagCol};margin-bottom:3px;">${esc(st.title || st.role)}</div>
             <div style="white-space:pre-wrap;">${esc(st.output || "")}</div>
           </div>`;
         }).join("");
       } else if (m.result) {
-        bubbles += `<div style="align-self:flex-start;max-width:90%;background:rgba(15,23,42,0.85);border:1px solid rgba(16,185,129,0.28);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;white-space:pre-wrap;">${esc(m.result)}</div>`;
+        bubbles += `<div style="align-self:flex-start;max-width:92%;background:rgba(10,16,32,0.72);border:1px solid rgba(16,185,129,0.28);border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;">${esc(m.result)}</div>`;
       }
+      const maxH = CHAT_SIZE === "expand" ? "62vh" : "36vh";
+      document.getElementById("modal-body").style.display = CHAT_SIZE === "min" ? "none" : "block";
       document.getElementById("modal-body").innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <span class="mono" style="font-size:11px;color:var(--muted);">Chat contínuo com streaming ao vivo</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" onclick="retryMission(${m.id})">Reexecutar</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" onclick="copyModalText(this)">Copiar Última</button></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">${delivLink}<button class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="retryMission(${m.id})">Reexecutar</button><button class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button><button class="btn btn-ok" style="padding:4px 9px;font-size:11px;" onclick="copyModalText(this)">Copiar</button></div>
+          <button id="chat-scroll-btn" class="btn btn-ghost" style="display:none;padding:3px 9px;font-size:10.5px;border-color:var(--cyan);color:var(--cyan);" onclick="scrollToChatBottom()">↓ Seguir ao vivo</button>
         </div>
         ${errBanner}
-        <div id="chat-thread" style="display:flex;flex-direction:column;gap:10px;max-height:54vh;overflow-y:auto;padding:10px;background:rgba(3,5,10,0.75);border:1px solid var(--border);border-radius:12px;margin-bottom:10px;">
+        <div id="chat-thread" style="display:flex;flex-direction:column;gap:8px;max-height:${maxH};overflow-y:auto;padding:8px;background:rgba(3,5,10,0.42);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
           ${bubbles}
-          <div id="chat-live-bubble" style="display:${streamingNow ? "block" : "none"};align-self:flex-start;max-width:90%;background:rgba(15,23,42,0.92);border:1px solid var(--emerald);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;">
-            <div class="mono" style="font-size:10px;color:var(--emerald);margin-bottom:4px;">● GERANDO EM TEMPO REAL...</div>
+          <div id="chat-live-bubble" style="display:${streamingNow ? "block" : "none"};align-self:flex-start;max-width:92%;background:rgba(10,16,32,0.82);border:1px solid var(--emerald);border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.5;">
+            <div class="mono" style="font-size:9.5px;color:var(--emerald);margin-bottom:3px;">● GERANDO EM TEMPO REAL...</div>
             <div id="chat-live-text" style="white-space:pre-wrap;"></div>
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <textarea id="chat-input" class="search-input" rows="2" style="max-width:none;flex:1;resize:none;" placeholder="Debata, peça ajustes ou faça perguntas neste mesmo chat... (Enter para enviar)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMissionChat(${m.id});}"></textarea>
-          <button id="chat-send-btn" class="btn btn-primary" onclick="sendMissionChat(${m.id})">Enviar</button>
-        </div>
-        ${m.review_notes ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Revisão Cruzada (${esc(m.review_status)})</summary><pre class="modal-pre">${esc(m.review_notes)}</pre></details>` : ""}`;
+        ${m.review_notes ? `<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:11.5px;font-weight:600;">Revisão Cruzada (${esc(m.review_status)})</summary><pre class="modal-pre">${esc(m.review_notes)}</pre></details>` : ""}`;
       document.getElementById("mission-modal").style.display = "block";
       const thr = document.getElementById("chat-thread");
-      if (thr) thr.scrollTop = thr.scrollHeight;
+      if (thr) {
+        thr.addEventListener("scroll", () => {
+          CHAT_PIN_BOTTOM = (thr.scrollHeight - thr.scrollTop - thr.clientHeight) < 48;
+          const sb = document.getElementById("chat-scroll-btn");
+          if (sb) sb.style.display = CHAT_PIN_BOTTOM ? "none" : "inline-flex";
+        });
+        if (CHAT_PIN_BOTTOM) thr.scrollTop = thr.scrollHeight;
+      }
     }
     async function searchKnowledge() {
       const q = document.getElementById("rag-q").value.trim(); if (!q) return;
