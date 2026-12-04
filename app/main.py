@@ -831,4 +831,6 @@ async def create_mission_chain(payload: MissionCreate, run_now: bool = False, se
             await execute_mission_record(session, m, squad)
             session.refresh(m)
 
-    return {"ok": True, "chain": created, "final_mission_id": created[-1].id}
+    for m in created:
+        session.refresh(m)
+    return {"ok": True, "chain": [m.model_dump(mode="json") for m in created], "final_mission_id": created[-1].id}
