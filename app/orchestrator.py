@@ -1,0 +1,156 @@
+import asyncio
+from datetime import datetime, timezone
+from sqlmodel import Session
+from .llm import generate, LocalModelError
+from .config import settings
+from .db import Mission, DONE_STATUSES, record_event, record_step
+from .memory import EpisodicMemory, build_rag_context
+
+SYSTEM_PROMPT = (
+    "Você é um especialista do MASTER AI. Responda em português. "
+    "Separe fatos, hipóteses e recomendações. Nunca afirme ter executado "
+    "ferramentas, testes ou pesquisas que não realizou. Não solicite segredos. "
+    "Entregue entendimento, plano, resultado inicial, riscos e próximo passo."
+)
+
+_llm_lock = asyncio.Lock()
+
+
+async def run_mission(
+    objective: str,
+    risk: str,
+    squad,
+    approved: bool = False,
+    dependency_context: str | None = None,
+    rag_context: str | None = None,
+):
+    if risk in {"critical", "high"} and not approved:
+        return {
+            "status": "awaiting_approval",
+            "mode": "policy",
+            "result": "Ação de alto impacto bloqueada para aprovação humana. Nenhuma ação externa foi executada.",
+        }
+    context_block = f"\nContexto da dependência concluída:\n{dependency_context[:1500]}\n" if dependency_context else ""
+    rag_block = f"\n{rag_context[:1800]}\n" if rag_context else ""
+    prompt = (
+        f"Squad: {squad.name}\n"
+        f"Líder: {squad.leader}\n"
+        f"Especialistas: {', '.join(squad.specialists)}\n"
+        f"Escopo: {squad.mission}\n"
+        f"Diretriz do squad: {squad.system_prompt}\n"
+        f"{context_block}"
+        f"{rag_block}"
+        f"Objetivo: {objective}\n"
+        "Crie uma primeira entrega concreta. Declare premissas e limitações."
+    )
+    async with _llm_lock:
+        try:
+            result = await generate(SYSTEM_PROMPT, prompt)
+            return {"status": "completed", "mode": "ollama", "result": result}
+        except LocalModelError as exc:
+            if not settings.simulate_if_model_offline:
+                return {"status": "failed", "mode": "error", "error": str(exc), "result": f"Ollama indisponível: {exc}"}
+            return {
+                "status": "completed_simulated",
+                "mode": "simulation",
+                "result": (
+                    f"Simulação (sem inferência de modelo): missão encaminhada para {squad.name} "
+                    f"({squad.leader}). Próximos passos: decompor objetivo, levantar dependências, "
+                    f"produzir proposta, validar e registrar decisões. Objetivo: {objective}"
+                ),
+            }
+
+
+async def execute_mission_record(session: Session, mission: Mission, squad) -> dict:
+    dep_context = None
+    if mission.depends_on_id is not None:
+        parent = session.get(Mission, mission.depends_on_id)
+        if not parent or parent.status not in DONE_STATUSES:
+            detail = f"Aguardando conclusão da missão dependente #{mission.depends_on_id}."
+            record_event(session, "mission_blocked_dependency", detail, mission.id)
+            return {"status": "blocked_dependency", "mode": "policy", "result": detail}
+        dep_context = parent.result
+
+    mission.status = "running"
+    mission.attempts += 1
+    mission.updated_at = datetime.now(timezone.utc)
+    session.add(mission)
+    session.commit()
+
+    rag_context = build_rag_context(session, mission.objective, squad.id, limit=3)
+    outcome = await run_mission(
+        mission.objective,
+        mission.risk,
+        squad,
+        approved=mission.approved,
+        dependency_context=dep_context,
+        rag_context=rag_context,
+    )
+    mission.status = outcome["status"]
+    mission.mode = outcome.get("mode")
+    mission.error = outcome.get("error")
+    mission.result = outcome["result"]
+    if mission.status in DONE_STATUSES and mission.reviewer_squad_id:
+        mission.review_status = "pending"
+    mission.updated_at = datetime.now(timezone.utc)
+    session.add(mission)
+    session.commit()
+    session.refresh(mission)
+
+    record_step(
+        session,
+        mission.id,
+        role=squad.leader,
+        title=f"Execução ({squad.name})",
+        output=mission.result or "",
+        status=mission.status,
+    )
+    session.add(
+        EpisodicMemory(
+            mission_id=mission.id,
+            squad_id=squad.id,
+            summary=(mission.result or "")[:400],
+            outcome_status=mission.status,
+        )
+    )
+    session.commit()
+    record_event(
+        session,
+        "mission_execution",
+        f"attempt={mission.attempts}; status={outcome['status']}; mode={outcome.get('mode', 'policy')}",
+        mission.id,
+    )
+    return outcome
+
+
+async def review_mission_record(session: Session, mission: Mission, reviewer_squad) -> dict:
+    if mission.status not in DONE_STATUSES or not mission.result:
+        return {"review_status": "skipped", "notes": "Missão ainda não possui entrega concluída para revisão."}
+
+    prompt = (
+        f"Você atua como revisor do squad '{reviewer_squad.name}' ({reviewer_squad.leader}).\n"
+        f"Objetivo original da missão #{mission.id}: {mission.objective}\n"
+        f"Entrega produzida:\n{mission.result[:3000]}\n\n"
+        "Avalie brevemente em português: 1) coerência com o objetivo, 2) lacunas ou riscos, "
+        "3) veredito final na última linha exatamente como 'VEREDITO: APROVADO' ou 'VEREDITO: AJUSTES'."
+    )
+    async with _llm_lock:
+        try:
+            notes = await generate(SYSTEM_PROMPT, prompt)
+            verdict = "changes_requested" if "VEREDITO: AJUSTES" in notes.upper() else "approved"
+            mode = "ollama"
+        except LocalModelError:
+            notes = f"Revisão simulada por {reviewer_squad.name}: entrega registrada; validar critérios de aceite manualmente."
+            verdict = "approved"
+            mode = "simulation"
+
+    mission.review_status = verdict
+    mission.review_notes = notes
+    mission.updated_at = datetime.now(timezone.utc)
+    session.add(mission)
+    session.commit()
+    session.refresh(mission)
+
+    record_step(session, mission.id, role=reviewer_squad.leader, title=f"Revisão cruzada ({reviewer_squad.name})", output=notes)
+    record_event(session, "mission_reviewed", f"reviewer={reviewer_squad.id}; verdict={verdict}; mode={mode}", mission.id)
+    return {"review_status": verdict, "mode": mode, "notes": notes}

@@ -1,0 +1,21 @@
+# Python / venv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+build/
+dist/
+
+# Segredos e banco local
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs / SO
+*.log
+.DS_Store
+Thumbs.db
