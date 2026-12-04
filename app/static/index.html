@@ -170,6 +170,12 @@
       background: rgba(8, 13, 27, 0.85); border: 1px solid var(--border);
       border-radius: 9px; padding: 12px; font-size: 13px;
     }
+    .modal-pre, .item-card pre {
+      white-space: pre-wrap; word-break: break-word;
+      font-family: var(--sans); font-size: 12.5px;
+      color: #cfdcf7; background: #060913; padding: 10px; border-radius: 6px;
+      border: 1px solid #182342; max-height: 280px; overflow-y: auto; margin: 8px 0 0;
+    }
     .item-card pre {
       white-space: pre-wrap; font-family: var(--sans); font-size: 12.5px;
       color: #cfdcf7; background: #060913; padding: 10px; border-radius: 6px;
@@ -335,7 +341,7 @@
 
   <!-- MODAL INSPETOR DE ENTREGA -->
   <div id="mission-modal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(3,6,14,0.82);backdrop-filter:blur(6px);padding:24px;overflow-y:auto;">
-    <div class="card" style="max-width:920px;margin:20px auto;border-color:#38bdf8;">
+    <div class="card" style="max-width:920px;margin:16px auto;max-height:90vh;overflow-y:auto;border-color:#38bdf8;">
       <div class="card-head">
         <h2 id="modal-title">Inspetor de Entrega</h2>
         <button class="sec" onclick="closeModal()">Fechar</button>
@@ -512,6 +518,10 @@
       }
     }
 
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
     function closeModal() {
       document.getElementById("mission-modal").style.display = "none";
     }
@@ -526,17 +536,17 @@
       const stepsHtml = (d.steps || []).map(st => `
         <div class="item-card" style="margin-top:8px;">
           <b>${st.title}</b> <span class="badge b-info mono">${st.role}</span>
-          <pre>${st.output || ""}</pre>
+          <pre class="modal-pre">${esc(st.output || "")}</pre>
         </div>
       `).join("");
       document.getElementById("modal-body").innerHTML = `
         <div class="row" style="justify-content:space-between;margin-bottom:10px;">
-          <span><b>Objetivo:</b> ${m.objective}</span>
+          <span><b>Objetivo:</b> ${esc(m.objective)}</span>
           ${delivLink}
         </div>
-        <div><b>Entrega Principal:</b><pre style="max-height:360px;">${m.result || "(Ainda não executada — clique em Executar)"}</pre></div>
-        ${m.review_notes ? `<div style="margin-top:10px;"><b>Revisão Cruzada (${m.review_status}):</b><pre>${m.review_notes}</pre></div>` : ""}
-        <div style="margin-top:12px;"><b>Etapas Registradas (${(d.steps || []).length}):</b>${stepsHtml || '<div class="muted">Nenhuma etapa ainda.</div>'}</div>
+        <div><b>Entrega Principal:</b><pre class="modal-pre" style="max-height:320px;">${esc(m.result || "(Ainda não executada — clique em Executar)")}</pre></div>
+        ${m.review_notes ? `<div style="margin-top:12px;"><b>Revisão Cruzada (${esc(m.review_status)}):</b><pre class="modal-pre">${esc(m.review_notes)}</pre></div>` : ""}
+        <div style="margin-top:14px;"><b>Etapas Registradas (${(d.steps || []).length}):</b>${stepsHtml || '<div class="muted">Nenhuma etapa ainda.</div>'}</div>
       `;
       document.getElementById("mission-modal").style.display = "block";
     }
@@ -584,7 +594,7 @@
           </div>
           <div style="margin-top:5px;">${m.objective}</div>
           ${m.review_status ? `<div class="muted mono" style="margin-top:4px;">Revisão (${m.reviewer_squad_id}): ${m.review_status}</div>` : ""}
-          ${m.result ? `<pre>${m.result}</pre>` : ""}
+          ${m.result ? `<pre>${esc(m.result)}</pre>` : ""}
           <div class="row" style="margin-top:8px;">
             <button class="sec" onclick="apiPost('/missions/${m.id}/run')">Executar</button>
             <button class="sec" onclick="openMissionModal(${m.id})">Ver Entrega</button>
