@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from fastapi.openapi.docs import get_swagger_ui_html
 from .orchestrator import DELIVERABLES_DIR
@@ -88,6 +88,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+
+
+ALLOWED_HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1", "localhost", "testserver"}
+
+
+@app.middleware("http")
+async def local_security_guard(request: Request, call_next):
+    host = (request.headers.get("host") or "").lower()
+    if host and host not in ALLOWED_HOSTS:
+        return PlainTextResponse("Host não autorizado.", status_code=403)
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = (request.headers.get("origin") or "").lower()
+        if origin and not (origin.startswith("http://127.0.0.1") or origin.startswith("http://localhost")):
+            return PlainTextResponse("Origin não autorizado.", status_code=403)
+    return await call_next(request)
 
 @app.get("/docs", include_in_schema=False)
 def custom_swagger_ui():
@@ -614,7 +630,7 @@ def read_deliverable(filename: str):
         raise HTTPException(404, "Entregável não encontrado.")
     content = target.read_text(encoding="utf-8", errors="ignore")
     if target.suffix.lower() == ".html":
-        return HTMLResponse(content)
+        return HTMLResponse(content, headers={"Content-Security-Policy": "sandbox"})
     return PlainTextResponse(content)
 
 
@@ -679,3 +695,30 @@ async def dispatch_mission(mission_id: int, payload: DispatchRequest, session: S
     record_event(session, "mission_dispatched", f"target={payload.target}; launched={handoff['launched']}", mission.id)
     bus.publish("mind_routing", squad.id, payload.target, handoff["detail"], mission_id=mission.id, stage="completed")
     return handoff
+
+
+class HandoffCompleteRequest(BaseModel):
+    summary: str = Field(min_length=4, max_length=8000)
+    executor: str = Field(default="antigravity", pattern="^(antigravity|claude)$")
+
+
+@app.post("/missions/{mission_id}/complete-handoff", tags=["Antigravity & Segundo Cérebro"], summary="Registra a conclusão de um handoff executado no Antigravity ou Claude")
+def complete_handoff(mission_id: int, payload: HandoffCompleteRequest, session: Session = Depends(get_session)):
+    from .db import record_step
+    mission = get_mission(session, mission_id)
+    if not mission:
+        raise HTTPException(404, "Missão não encontrada")
+    mission.status = "completed"
+    mission.mode = payload.executor
+    prev = (mission.result or "").strip()
+    mission.result = f"{prev}\n\n---\n### Execução Concluída ({payload.executor})\n{payload.summary}".strip()
+    mission.updated_at = datetime.now(timezone.utc)
+    session.add(mission)
+    session.commit()
+    session.refresh(mission)
+    record_step(session, mission.id, role=payload.executor, title=f"Execução concluída ({payload.executor})", output=payload.summary, status="completed")
+    session.add(EpisodicMemory(mission_id=mission.id, squad_id=mission.squad_id, summary=payload.summary[:400], outcome_status="completed"))
+    session.commit()
+    record_event(session, "handoff_completed", f"executor={payload.executor}", mission.id)
+    bus.publish("mind_completed", payload.executor, "orchestrator", f"Handoff #{mission.id} concluído por {payload.executor}", mission_id=mission.id, stage="completed")
+    return {"ok": True, "mission_id": mission.id, "status": mission.status, "executor": payload.executor}

@@ -85,6 +85,19 @@ MCP_TOOLS = [
             "properties": {"mission_id": {"type": "integer", "description": "ID opcional da missão"}},
         },
     },
+    {
+        "name": "master_ai_complete_handoff",
+        "description": "Registra de volta no MASTER AI o resultado de um handoff executado no Antigravity ou Claude.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mission_id": {"type": "integer", "description": "ID da missão no MASTER AI"},
+                "summary": {"type": "string", "description": "Resumo da entrega executada"},
+                "executor": {"type": "string", "enum": ["antigravity", "claude"], "default": "antigravity"},
+            },
+            "required": ["mission_id", "summary"],
+        },
+    },
 ]
 
 
@@ -92,6 +105,32 @@ async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> d
     args = arguments or {}
     if name == "master_ai_list_squads":
         return {"squads": public_squads()}
+
+    if name == "master_ai_complete_handoff":
+        from datetime import datetime, timezone
+        from .db import record_step
+        from .memory import EpisodicMemory
+        mid = int(args["mission_id"])
+        summary = str(args.get("summary", "")).strip()
+        executor = str(args.get("executor", "antigravity")).lower()
+        if len(summary) < 4:
+            raise ValueError("summary precisa ter ao menos 4 caracteres")
+        with Session(db_module.engine) as session:
+            m = get_mission(session, mid)
+            if not m:
+                raise ValueError(f"Missão #{mid} não encontrada")
+            m.status = "completed"
+            m.mode = executor
+            prev = (m.result or "").strip()
+            m.result = f"{prev}\n\n---\n### Execução Concluída ({executor})\n{summary}".strip()
+            m.updated_at = datetime.now(timezone.utc)
+            session.add(m)
+            session.commit()
+            record_step(session, m.id, role=executor, title=f"Execução concluída ({executor})", output=summary, status="completed")
+            session.add(EpisodicMemory(mission_id=m.id, squad_id=m.squad_id, summary=summary[:400], outcome_status="completed"))
+            session.commit()
+            record_event(session, "handoff_completed", f"executor={executor}", m.id)
+        return {"ok": True, "mission_id": mid, "status": "completed", "executor": executor}
 
     if name == "master_ai_get_handoff":
         deliv_dir = Path(__file__).resolve().parent.parent / "deliverables"

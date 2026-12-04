@@ -694,6 +694,11 @@
     }
 
     function animateConstellation() {
+      const viewEl = document.getElementById("view-canvas");
+      if (document.hidden || (viewEl && !viewEl.classList.contains("active"))) {
+        setTimeout(() => requestAnimationFrame(animateConstellation), 300);
+        return;
+      }
       TICK += 0.022;
       const w = canvas.clientWidth || 720, h = canvas.clientHeight || 560;
       ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
