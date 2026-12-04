@@ -8,6 +8,8 @@ from .config import settings
 from .db import Mission, DONE_STATUSES, record_event, record_step
 from .memory import EpisodicMemory, build_rag_context
 from .events import bus
+from .second_brain import search_second_brain, log_mission_to_second_brain
+from .antigravity_bridge import build_antigravity_context, dispatch_mission_handoff
 
 SYSTEM_PROMPT = (
     "Você é um especialista do MASTER AI. Responda em português. "
@@ -81,8 +83,9 @@ async def run_mission(
             return {
                 "status": "completed_simulated",
                 "mode": "simulation",
+                "error": str(exc),
                 "result": (
-                    f"Simulação (sem inferência de modelo): missão encaminhada para {squad.name} "
+                    f"Simulação (fallback — motivo: {exc}): missão encaminhada para {squad.name} "
                     f"({squad.leader}). Próximos passos: decompor objetivo, levantar dependências, "
                     f"produzir proposta, validar e registrar decisões. Objetivo: {objective}"
                 ),
@@ -114,6 +117,12 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     session.commit()
 
     rag_context = build_rag_context(session, mission.objective, squad.id, limit=3)
+    sb_context = search_second_brain(mission.objective, limit=3)
+    ag_context = build_antigravity_context(mission.objective)
+    if ag_context:
+        sb_context = f"{sb_context}\n\n{ag_context}".strip() if sb_context else ag_context
+    if sb_context:
+        rag_context = f"{rag_context}\n\n{sb_context}".strip() if rag_context else sb_context
     if rag_context:
         bus.publish(
             "rag_sync",
@@ -146,6 +155,32 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     mission.result = outcome["result"]
     if mission.status in DONE_STATUSES:
         mission.deliverable_path = _save_deliverable(mission, squad)
+        if getattr(mission, "target_executor", "master_ai") in {"antigravity", "claude"}:
+            handoff = dispatch_mission_handoff(
+                mission_id=mission.id,
+                objective=mission.objective,
+                squad_name=squad.name,
+                squad_leader=squad.leader,
+                plan_result=mission.result or "",
+                target=mission.target_executor,
+                launch=False,
+            )
+            record_step(
+                session,
+                mission.id,
+                role="Orquestrador (Handoff)",
+                title=f"Handoff preparado → {mission.target_executor}",
+                output=handoff["detail"],
+                status="completed",
+            )
+        if mission.status == "completed" and mission.mode != "simulation":
+            log_mission_to_second_brain(
+                title=f"Missão #{mission.id}: {mission.objective}",
+                squad_id=squad.id,
+                summary=(mission.result or "")[:350],
+                details=mission.result or "",
+                deliverable_path=mission.deliverable_path,
+            )
         if mission.reviewer_squad_id:
             mission.review_status = "pending"
     mission.updated_at = datetime.now(timezone.utc)
@@ -210,8 +245,8 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
         try:
             notes, mode = await generate(SYSTEM_PROMPT, prompt, provider=mission.provider)
             verdict = "changes_requested" if "VEREDITO: AJUSTES" in notes.upper() else "approved"
-        except LocalModelError:
-            notes = f"Revisão simulada por {reviewer_squad.name}: entrega registrada; validar critérios de aceite manualmente."
+        except LocalModelError as exc:
+            notes = f"Revisão simulada por {reviewer_squad.name} (motivo: {exc}): validar critérios de aceite manualmente."
             verdict = "approved"
             mode = "simulation"
 

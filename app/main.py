@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from .orchestrator import DELIVERABLES_DIR
 from .events import bus
 from .llm import configured_providers
+from .antigravity_bridge import get_antigravity_status, dispatch_mission_handoff
 from .mcp_server import handle_jsonrpc
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -15,6 +16,7 @@ from .db import (
     init_db,
     get_session,
     Mission,
+    DONE_STATUSES,
     AuditEvent,
     record_event,
     get_mission,
@@ -70,6 +72,7 @@ class MissionCreate(BaseModel):
     squad_id: Optional[str] = None
     require_review: bool = False
     provider: Optional[str] = Field(default=None, pattern="^(ollama|openai|gemini|anthropic)$")
+    target_executor: str = Field(default="master_ai", pattern="^(master_ai|antigravity|claude)$")
 
 
 class ApprovalRequest(BaseModel):
@@ -112,6 +115,7 @@ def create_mission(payload: MissionCreate, session: Session = Depends(get_sessio
         squad_id=squad.id,
         depends_on_id=payload.depends_on_id,
         provider=payload.provider,
+        target_executor=payload.target_executor,
         reviewer_squad_id=reviewer_id,
         review_status="pending" if reviewer_id else None,
     )
@@ -557,3 +561,55 @@ def list_providers():
 async def mcp_http_endpoint(payload: dict):
     resp = await handle_jsonrpc(payload)
     return resp or {"ok": True}
+
+
+@app.get("/antigravity/status")
+def antigravity_status():
+    return get_antigravity_status()
+
+
+@app.post("/antigravity/sync-brain")
+def antigravity_sync_brain():
+    import sys
+    brain_dir = Path.home() / ".segundo-cerebro"
+    if not (brain_dir / "brain.py").exists():
+        raise HTTPException(404, "Segundo Cérebro não encontrado em ~/.segundo-cerebro")
+    sys.path.insert(0, str(brain_dir))
+    import brain
+    count = brain.index_vault()
+    return {"ok": True, "indexed_notes": count}
+
+
+class DispatchRequest(BaseModel):
+    target: str = Field(default="antigravity", pattern="^(antigravity|claude)$")
+    launch: bool = True
+
+
+@app.post("/missions/{mission_id}/dispatch")
+async def dispatch_mission(mission_id: int, payload: DispatchRequest, session: Session = Depends(get_session)):
+    mission = get_mission(session, mission_id)
+    if not mission:
+        raise HTTPException(404, "Missão não encontrada")
+    squad = get_squad(mission.squad_id)
+    if not squad:
+        raise HTTPException(400, f"Squad inválido: {mission.squad_id}")
+    if mission.status == "queued":
+        await execute_mission_record(session, mission, squad)
+        session.refresh(mission)
+    if mission.status not in DONE_STATUSES:
+        raise HTTPException(409, f"Missão ainda não concluída pelo MASTER AI (status={mission.status})")
+    mission.target_executor = payload.target
+    session.add(mission)
+    session.commit()
+    handoff = dispatch_mission_handoff(
+        mission_id=mission.id,
+        objective=mission.objective,
+        squad_name=squad.name,
+        squad_leader=squad.leader,
+        plan_result=mission.result or "",
+        target=payload.target,
+        launch=payload.launch,
+    )
+    record_event(session, "mission_dispatched", f"target={payload.target}; launched={handoff['launched']}", mission.id)
+    bus.publish("mind_routing", squad.id, payload.target, handoff["detail"], mission_id=mission.id, stage="completed")
+    return handoff

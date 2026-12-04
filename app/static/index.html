@@ -264,6 +264,9 @@
       <button class="dock-btn" data-view="squads" data-tip="Inspecione os 12 Squads especializados, líderes e ferramentas." onclick="switchView('squads', this)">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
       </button>
+      <button class="dock-btn" data-view="antigravity" data-tip="Antigravity Hub: projetos, skills (Xquads) e MCPs integrados." onclick="switchView('antigravity', this)">
+        <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>
+      </button>
     </nav>
 
     <main class="stage">
@@ -331,6 +334,21 @@
         <div id="squads-list" class="bento-grid"></div>
       </section>
 
+      <!-- VIEW 7: ANTIGRAVITY HUB -->
+      <section id="view-antigravity" class="view">
+        <div class="section-head">
+          <h2>Antigravity Hub Integrado</h2>
+          <button class="btn btn-primary" onclick="syncSecondBrain()">Reindexar Segundo Cérebro</button>
+        </div>
+        <div id="ag-summary" class="mono" style="font-size:12px;color:var(--muted);margin-bottom:14px;">Carregando ecossistema Antigravity...</div>
+        <h3 style="font-size:13px;color:var(--cyan);margin:14px 0 8px;">Projetos do Antigravity</h3>
+        <div id="ag-projects" class="bento-grid" style="margin-bottom:16px;"></div>
+        <h3 style="font-size:13px;color:var(--amber);margin:14px 0 8px;">Servidores MCP Conectados</h3>
+        <div id="ag-mcps" class="bento-grid" style="margin-bottom:16px;"></div>
+        <h3 style="font-size:13px;color:var(--emerald);margin:14px 0 8px;">Skills &amp; Xquads Instaladas</h3>
+        <div id="ag-skills" class="bento-grid"></div>
+      </section>
+
       <!-- FLOATING 2026 OMNIBAR -->
       <div class="omnibar-wrap">
         <div class="omnibar">
@@ -343,6 +361,11 @@
                 <option value="openai">OpenAI (.env)</option>
                 <option value="gemini">Gemini (.env)</option>
                 <option value="anthropic">Claude (.env)</option>
+              </select>
+              <select id="m-executor" class="mini-sel" data-tip="1º Squads do MASTER AI planejam; depois direciona para Antigravity ou Claude.">
+                <option value="master_ai">Destino: Só MASTER AI</option>
+                <option value="antigravity">MASTER AI → Antigravity</option>
+                <option value="claude">MASTER AI → Claude</option>
               </select>
               <select id="risk" class="mini-sel" data-tip="Riscos high/critical exigem aprovação humana.">
                 <option value="low">Risco: Low</option>
@@ -422,6 +445,49 @@
       if (id === "canvas" && SQUADS.length) buildConstellation();
     }
 
+    function useAgProject(name) {
+      const el = document.getElementById("obj");
+      el.value = `No projeto ${name} (Antigravity): `;
+      el.focus();
+      switchView("canvas", document.querySelector('.dock-btn[data-view="canvas"]'));
+    }
+    async function syncSecondBrain() {
+      const r = await apiPost("/antigravity/sync-brain");
+      alert(`Segundo Cérebro reindexado: ${r.indexed_notes ?? 0} notas.`);
+    }
+    async function loadAntigravity() {
+      try {
+        const ag = await apiGet("/antigravity/status");
+        document.getElementById("ag-summary").textContent =
+          `Projetos: ${ag.projects.length} • Skills/Xquads: ${ag.skills.length} • MCPs: ${ag.mcps.length}`;
+        document.getElementById("ag-projects").innerHTML = ag.projects.map(p => `
+          <div class="glass-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <b>${esc(p.name)}</b>
+              <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;" onclick="useAgProject('${esc(p.name)}')">Usar na Missão</button>
+            </div>
+            <div class="mono" style="font-size:11px;color:var(--muted);margin-top:6px;word-break:break-all;">${esc(p.workspace || "Workspace não mapeado")}</div>
+            ${p.recent_titles && p.recent_titles.length ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:6px;">${p.recent_titles.slice(0,2).map(t => "• " + esc(t)).join("<br>")}</div>` : ""}
+          </div>`).join("");
+        document.getElementById("ag-mcps").innerHTML = ag.mcps.map(m => `
+          <div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;">
+            <b class="mono" style="font-size:12.5px;">${esc(m.name)}</b>
+            <span class="badge b-ok mono">${esc(m.transport)}</span>
+          </div>`).join("");
+        document.getElementById("ag-skills").innerHTML = ag.skills.map(s => `
+          <div class="glass-card" style="padding:10px 14px;">
+            <b class="mono" style="font-size:12px;color:var(--cyan);">${esc(s.name)}</b>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(s.description || "Skill ativa no Antigravity")}</div>
+          </div>`).join("");
+      } catch (e) {}
+    }
+    async function dispatchMission(id, target) {
+      const res = await apiPost(`/missions/${id}/dispatch`, { target, launch: true });
+      if (res && res.prompt) {
+        try { await navigator.clipboard.writeText(res.prompt); } catch (e) {}
+        alert(`${res.detail}\n\n(Prompt de handoff também copiado para a área de transferência!)`);
+      }
+    }
     async function apiGet(url) { return (await fetch(url)).json(); }
     async function apiPost(url, body) {
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
@@ -429,8 +495,8 @@
       return r.json();
     }
     function badgeClass(s) {
-      if (["completed", "completed_simulated", "approved"].includes(s)) return "b-ok";
-      if (["awaiting_approval", "queued", "running", "pending"].includes(s)) return "b-warn";
+      if (["completed", "approved"].includes(s)) return "b-ok";
+      if (["completed_simulated", "awaiting_approval", "queued", "running", "pending"].includes(s)) return "b-warn";
       return "b-err";
     }
 
@@ -582,9 +648,10 @@
         const payload = { objective, risk: document.getElementById("risk").value, priority: document.getElementById("prio").value, require_review: document.getElementById("req-rev").checked };
         if (document.getElementById("m-squad").value) payload.squad_id = document.getElementById("m-squad").value;
         if (document.getElementById("m-provider").value) payload.provider = document.getElementById("m-provider").value;
+      if (document.getElementById("m-executor").value) payload.target_executor = document.getElementById("m-executor").value;
         const created = await apiPost("/missions", payload);
         document.getElementById("obj").value = "";
-        if (runNow && created && created.id) { await apiPost(`/missions/${created.id}/run`); await openMissionModal(created.id); }
+        if (runNow && created && created.id) { await apiPost(`/missions/${created.id}/run`); if (payload.target_executor && payload.target_executor !== "master_ai") { await dispatchMission(created.id, payload.target_executor); } await openMissionModal(created.id); }
       } finally {
         if (runBtn) { runBtn.textContent = origTxt; runBtn.disabled = false; }
       }
@@ -654,7 +721,7 @@
         document.getElementById("done-list").innerHTML = list.length ? list.map(m => `
           <div class="glass-card"><div style="display:flex;justify-content:space-between;align-items:center;"><b class="mono" style="font-size:12px;">#${m.id} • ${m.squad_id}</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
           <p style="font-size:13px;margin:8px 0 12px;line-height:1.45;">${esc(m.objective)}</p>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary" style="padding:5px 11px;" onclick="openMissionModal(${m.id})">Ver Entrega</button>${m.deliverable_path ? `<a class="btn btn-ok" style="padding:5px 11px;" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : ""}<button class="btn btn-ghost" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/review')">Revisar</button></div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão concluída encontrada.</div>`;
+          <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary" style="padding:5px 11px;" onclick="openMissionModal(${m.id})">Ver Entrega</button>${m.deliverable_path ? `<a class="btn btn-ok" style="padding:5px 11px;" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : ""}<button class="btn btn-ghost" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/review')">Revisar</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(56,189,248,0.45);" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(167,139,250,0.45);" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button></div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão concluída encontrada.</div>`;
       };
       window.renderDoneMissions();
 
@@ -663,7 +730,22 @@
       const selM = document.getElementById("m-squad"), selR = document.getElementById("res-squad");
       if (selM.options.length <= 1) squads.forEach(s => selM.add(new Option(s.name, s.id)));
       if (!selR.options.length) squads.forEach(s => selR.add(new Option(s.name, s.id)));
+      if (!window._providersLoaded) {
+        window._providersLoaded = true;
+        apiGet("/providers").then(p => {
+          const provs = (p && p.providers) || {};
+          Array.from(document.getElementById("m-provider").options).forEach(opt => {
+            if (!opt.value) return;
+            const info = provs[opt.value];
+            if (info && !info.configured) {
+              opt.disabled = true;
+              if (!opt.textContent.includes("sem chave")) opt.textContent += " (sem chave)";
+            }
+          });
+        }).catch(() => {});
+      }
       document.getElementById("squads-list").innerHTML = squads.map(s => `<div class="glass-card" style="${SELECTED_SQUAD === s.id ? "border-color:var(--amber);" : ""}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${esc(s.name)}</b><span class="badge b-info mono">${esc(s.id)}</span></div><div style="font-size:12px;color:var(--cyan);margin-top:6px;">${esc(s.leader)}</div><p style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${esc(s.mission)}</p><div class="mono" style="font-size:11px;color:var(--muted);">Revisor: ${esc(s.review_squad_id)}</div></div>`).join("");
+      loadAntigravity();
       document.getElementById("deliv-count").textContent = `${delivs.count} arquivo(s)`;
       document.getElementById("deliverables-list").innerHTML = delivs.deliverables.length ? delivs.deliverables.map(df => `<div class="glass-card" style="display:flex;justify-content:space-between;align-items:center;"><div><b class="mono" style="font-size:12.5px;">${esc(df.filename)}</b><div class="mono" style="font-size:11px;color:var(--muted);margin-top:3px;">${df.size_bytes} bytes</div></div><a class="btn btn-primary" style="padding:5px 11px;" href="${df.url}" target="_blank">Abrir</a></div>`).join("") : `<div style="color:var(--muted);">Nenhum entregável ainda.</div>`;
     }
