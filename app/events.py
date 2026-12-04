@@ -44,7 +44,8 @@ class SymbiosisBus:
         elif stage in {"completed", "failed", "awaiting_approval", "idle"}:
             self.active_mind = None
 
-        self._history.append(evt)
+        if event_type != "chat_token":
+            self._history.append(evt)
         for q in list(self._subscribers):
             try:
                 q.put_nowait(evt)

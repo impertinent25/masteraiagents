@@ -39,7 +39,9 @@
 
     /* App Shell */
     :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 82px 1fr 360px; grid-template-rows: 58px 1fr; height: 100vh; }
+    .app { position: relative; z-index: 1; display: grid; grid-template-columns: 82px 1fr 360px; grid-template-rows: 58px 1fr; height: 100vh; transition: grid-template-columns 0.2s ease; }
+    .app.rail-collapsed { grid-template-columns: 82px 1fr 0px; }
+    .app.rail-collapsed aside.right-rail { display: none; }
     @media (max-width: 1120px) { .app { grid-template-columns: 64px 1fr; } .right-rail { display: none; } }
 
     /* Top Minimal Glass Bar */
@@ -240,6 +242,8 @@
           <button class="btn btn-ok" style="padding:3px 9px;font-size:11px;border-radius:999px;" data-tip="Liga o robô em segundo plano (executa a fila a cada 30s)." onclick="apiPost('/worker/start', {interval_seconds: 30})">Start</button>
           <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px;border-radius:999px;" data-tip="Para o robô em segundo plano." onclick="apiPost('/worker/stop')">Stop</button>
         </div>
+        <button id="btn-toggle-chat" class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;border-color:rgba(16,185,129,0.45);color:var(--emerald);" data-tip="Abre ou fecha o chat flutuante da missão." onclick="toggleChatDrawer()">Chat</button>
+        <button id="btn-toggle-rail" class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;" data-tip="Abre ou fecha a aba lateral de Fluxo Cognitivo." onclick="toggleRightRail()">Painel ⟩</button>
         <button class="btn btn-ghost" style="padding:5px 11px;font-size:11.5px;border-radius:999px;border-color:rgba(56,189,248,0.4);color:var(--cyan);" data-tip="Abre um guia interativo explicando cada área do sistema." onclick="startTour()">Guia</button>
         <a class="chip" href="/docs" target="_blank" data-tip="Documentação Swagger completa da API REST.">API</a>
       </div>
@@ -453,7 +457,7 @@
 
     <aside class="right-rail">
       <div class="bento-stats">
-        <div class="bento" data-tip="Missões já concluídas."><div class="bento-lbl">Concluídas</div><div class="bento-val mono" style="color:var(--emerald);" id="st-done">0</div></div>
+        <div class="bento" style="cursor:pointer;" onclick="switchView('done', document.querySelector('.dock-btn[data-view=done]'))" data-tip="Clique para ver todas as missões concluídas."><div class="bento-lbl">Concluídas</div><div class="bento-val mono" style="color:var(--emerald);" id="st-done">0</div></div>
         <div class="bento" data-tip="Fontes indexadas no RAG."><div class="bento-lbl">Base RAG</div><div class="bento-val mono" style="color:var(--amber);" id="st-rag">0</div></div>
         <div class="bento" data-tip="Eventos de auditoria."><div class="bento-lbl">Auditoria</div><div class="bento-val mono" style="color:var(--cyan);" id="st-audit">0</div></div>
       </div>
@@ -1004,6 +1008,37 @@
     }
 
     let CHAT_PIN_BOTTOM = true, CHAT_SIZE = "normal";
+    function toggleRightRail() {
+      const appEl = document.querySelector(".app");
+      const btn = document.getElementById("btn-toggle-rail");
+      if (!appEl) return;
+      appEl.classList.toggle("rail-collapsed");
+      const closed = appEl.classList.contains("rail-collapsed");
+      if (btn) btn.textContent = closed ? "⟨ Painel" : "Painel ⟩";
+      setTimeout(() => { if (typeof buildConstellation === "function" && SQUADS.length) buildConstellation(); }, 220);
+    }
+    async function toggleChatDrawer() {
+      const box = document.getElementById("mission-modal");
+      if (!box) return;
+      if (box.style.display !== "none") {
+        box.style.display = "none";
+        return;
+      }
+      if (CURRENT_CHAT_MISSION_ID) {
+        box.style.display = "block";
+        return;
+      }
+      const done = (MISSIONS || []).filter(m => m.status === "completed" || m.status === "completed_simulated");
+      if (done.length) {
+        await openMissionInChat(done[0].id);
+      } else {
+        showToast("Envie uma missão abaixo para iniciar o chat!", "var(--cyan)");
+      }
+    }
+    async function openMissionInChat(id) {
+      switchView("canvas", document.querySelector('.dock-btn[data-view="canvas"]'));
+      await openMissionModal(id, false);
+    }
     function toggleChatSize(mode) {
       const body = document.getElementById("modal-body");
       const thr = document.getElementById("chat-thread");
@@ -1246,9 +1281,9 @@
         const q = (document.getElementById("done-filter")?.value || "").toLowerCase().trim();
         const list = doneMissions.filter(m => !q || m.objective.toLowerCase().includes(q) || m.squad_id.toLowerCase().includes(q));
         document.getElementById("done-list").innerHTML = list.length ? list.map(m => `
-          <div class="glass-card"><div style="display:flex;justify-content:space-between;align-items:center;"><b class="mono" style="font-size:12px;">#${m.id} • ${m.squad_id}</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
+          <div class="glass-card" style="cursor:pointer;" onclick="openMissionInChat(${m.id})"><div style="display:flex;justify-content:space-between;align-items:center;"><b class="mono" style="font-size:12px;">#${m.id} • ${m.squad_id}</b><span class="badge ${badgeClass(m.status)}">${m.status}</span></div>
           <p style="font-size:13px;margin:8px 0 12px;line-height:1.45;">${esc(m.objective)}</p>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary" style="padding:5px 11px;" onclick="openMissionModal(${m.id})">Ver Entrega</button>${m.deliverable_path ? `<a class="btn btn-ok" style="padding:5px 11px;" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : ""}<button class="btn btn-ghost" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/review')">Revisar</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(56,189,248,0.45);" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(167,139,250,0.45);" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button></div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão concluída encontrada.</div>`;
+          <div style="display:flex;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()"><button class="btn btn-primary" style="padding:5px 11px;" onclick="openMissionInChat(${m.id})">Abrir no Chat</button>${m.deliverable_path ? `<a class="btn btn-ok" style="padding:5px 11px;" href="/${m.deliverable_path}" target="_blank">Arquivo</a>` : ""}<button class="btn btn-ghost" style="padding:5px 11px;" onclick="apiPost('/missions/${m.id}/review')">Revisar</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(56,189,248,0.45);" onclick="dispatchMission(${m.id}, 'antigravity')">→ Antigravity</button><button class="btn btn-ghost" style="padding:5px 11px;border-color:rgba(167,139,250,0.45);" onclick="dispatchMission(${m.id}, 'claude')">→ Claude</button></div></div>`).join("") : `<div style="color:var(--muted);">Nenhuma missão concluída encontrada.</div>`;
       };
       window.renderDoneMissions();
 
