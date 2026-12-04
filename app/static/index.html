@@ -998,10 +998,17 @@
       }
     });
 
+    function fmtLocalTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso).slice(11, 19);
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    }
+
     function renderStream() {
       const el = document.getElementById("stream-list");
       document.getElementById("events-count").textContent = EVENTS.length;
-      el.innerHTML = [...EVENTS].reverse().map(ev => `<div class="evt ${ev.stage || ""}"><div style="display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin-bottom:2px;" class="mono"><span><b>${esc(ev.source)}</b> → <b>${esc(ev.target)}</b></span><span>${(ev.timestamp || "").slice(11, 19)}</span></div><div>${esc(ev.message)}</div></div>`).join("");
+      el.innerHTML = [...EVENTS].reverse().map(ev => `<div class="evt ${ev.stage || ""}"><div style="display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin-bottom:2px;" class="mono"><span><b>${esc(ev.source)}</b> → <b>${esc(ev.target)}</b></span><span>${fmtLocalTime(ev.timestamp)}</span></div><div>${esc(ev.message)}</div></div>`).join("");
       const stEl = document.getElementById("active-stage"), descEl = document.getElementById("active-desc");
       if (ACTIVE_MIND) { stEl.textContent = (ACTIVE_MIND.stage || "ACTIVE").toUpperCase(); descEl.textContent = ACTIVE_MIND.message || `${ACTIVE_MIND.source} → ${ACTIVE_MIND.target}`; }
       else { stEl.textContent = "IDLE"; descEl.textContent = "Constelação pronta. Digite na barra abaixo para começar."; }
