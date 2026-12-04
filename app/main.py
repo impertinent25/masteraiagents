@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 from typing import Optional
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
+from .events import bus
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 from .config import settings
@@ -55,7 +56,7 @@ async def lifespan(app: FastAPI):
         await worker.stop()
 
 
-app = FastAPI(title=settings.app_name, version="0.6.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.7.0", lifespan=lifespan)
 
 
 class MissionCreate(BaseModel):
@@ -82,7 +83,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "0.6.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "0.7.0"}
 
 
 @app.get("/squads")
@@ -473,3 +474,17 @@ def reports_summary(session: Session = Depends(get_session)):
         "policy_reason": reason,
         "worker": worker.status(),
     }
+
+
+@app.get("/events/recent")
+def recent_events(limit: int = 40):
+    return {"active_mind": bus.active_mind, "events": bus.recent(max(1, min(limit, 80)))}
+
+
+@app.get("/events/stream")
+async def stream_events():
+    return StreamingResponse(
+        bus.subscribe(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

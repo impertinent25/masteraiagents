@@ -5,6 +5,7 @@ from .llm import generate, LocalModelError
 from .config import settings
 from .db import Mission, DONE_STATUSES, record_event, record_step
 from .memory import EpisodicMemory, build_rag_context
+from .events import bus
 
 SYSTEM_PROMPT = (
     "Você é um especialista do MASTER AI. Responda em português. "
@@ -71,6 +72,14 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
             return {"status": "blocked_dependency", "mode": "policy", "result": detail}
         dep_context = parent.result
 
+    bus.publish(
+        "mind_routing",
+        "orchestrator",
+        squad.id,
+        f"Orquestrador delegando missão #{mission.id} para {squad.name} ({squad.leader})",
+        mission_id=mission.id,
+        stage="routing",
+    )
     mission.status = "running"
     mission.attempts += 1
     mission.updated_at = datetime.now(timezone.utc)
@@ -78,6 +87,23 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     session.commit()
 
     rag_context = build_rag_context(session, mission.objective, squad.id, limit=3)
+    if rag_context:
+        bus.publish(
+            "rag_sync",
+            "data_finetuning",
+            squad.id,
+            f"Sinapse RAG/Memória ativada para {squad.name} ({len(rag_context)} chars de contexto)",
+            mission_id=mission.id,
+            stage="rag_retrieval",
+        )
+    bus.publish(
+        "mind_thinking",
+        squad.id,
+        "orchestrator",
+        f"{squad.leader} processando inferência ({settings.ollama_model})...",
+        mission_id=mission.id,
+        stage="llm_inference",
+    )
     outcome = await run_mission(
         mission.objective,
         mission.risk,
@@ -120,6 +146,14 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         f"attempt={mission.attempts}; status={outcome['status']}; mode={outcome.get('mode', 'policy')}",
         mission.id,
     )
+    bus.publish(
+        "mind_completed",
+        squad.id,
+        "orchestrator",
+        f"Missão #{mission.id} finalizada: {outcome['status']} (modo={outcome.get('mode', 'policy')})",
+        mission_id=mission.id,
+        stage=outcome["status"] if outcome["status"] in {"awaiting_approval", "failed"} else "completed",
+    )
     return outcome
 
 
@@ -127,6 +161,14 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
     if mission.status not in DONE_STATUSES or not mission.result:
         return {"review_status": "skipped", "notes": "Missão ainda não possui entrega concluída para revisão."}
 
+    bus.publish(
+        "cross_review",
+        mission.squad_id,
+        reviewer_squad.id,
+        f"Revisão cruzada: {reviewer_squad.name} avaliando entrega da missão #{mission.id}",
+        mission_id=mission.id,
+        stage="cross_review",
+    )
     prompt = (
         f"Você atua como revisor do squad '{reviewer_squad.name}' ({reviewer_squad.leader}).\n"
         f"Objetivo original da missão #{mission.id}: {mission.objective}\n"
@@ -153,4 +195,12 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
 
     record_step(session, mission.id, role=reviewer_squad.leader, title=f"Revisão cruzada ({reviewer_squad.name})", output=notes)
     record_event(session, "mission_reviewed", f"reviewer={reviewer_squad.id}; verdict={verdict}; mode={mode}", mission.id)
+    bus.publish(
+        "review_completed",
+        reviewer_squad.id,
+        mission.squad_id,
+        f"Revisão da missão #{mission.id} concluída: {verdict}",
+        mission_id=mission.id,
+        stage="completed",
+    )
     return {"review_status": verdict, "mode": mode, "notes": notes}
