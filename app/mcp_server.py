@@ -134,15 +134,19 @@ async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> d
 
     if name == "master_ai_get_handoff":
         deliv_dir = Path(__file__).resolve().parent.parent / "deliverables"
+        handoffs_dir = deliv_dir / "handoffs"
+        search_dirs = [d for d in (handoffs_dir, deliv_dir) if d.exists()]
         mid = args.get("mission_id")
-        if mid is not None:
-            matches = sorted(deliv_dir.glob(f"handoff_mission_{int(mid)}_*.md"))
-        else:
-            matches = sorted(deliv_dir.glob("handoff_mission_*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+        matches = []
+        for d in search_dirs:
+            pat = f"handoff_mission_{int(mid)}_*.md" if mid is not None else "handoff_mission_*.md"
+            matches.extend(d.glob(pat))
+        matches = sorted(matches, key=lambda p: p.stat().st_mtime, reverse=True)
         if not matches:
             return {"found": False, "message": "Nenhum handoff pendente encontrado em deliverables/."}
         f = matches[0]
-        return {"found": True, "file": f"deliverables/{f.name}", "prompt": f.read_text(encoding="utf-8", errors="replace")}
+        rel = f.relative_to(deliv_dir.parent).as_posix()
+        return {"found": True, "file": rel, "prompt": f.read_text(encoding="utf-8", errors="replace")}
 
     if name == "master_ai_system_status":
         safe, reason, snap = can_run_llm_safely()

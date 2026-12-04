@@ -175,8 +175,9 @@ def dispatch_mission_handoff(
         raise ValueError(f"Executor inválido: {target}")
 
     workspace = _match_workspace(objective)
-    DELIVERABLES_DIR.mkdir(parents=True, exist_ok=True)
-    handoff_file = DELIVERABLES_DIR / f"handoff_mission_{mission_id}_{target}.md"
+    handoffs_dir = DELIVERABLES_DIR / "handoffs"
+    handoffs_dir.mkdir(parents=True, exist_ok=True)
+    handoff_file = handoffs_dir / f"handoff_mission_{mission_id}_{target}.md"
 
     prompt_text = (
         f"# Handoff MASTER AI → {target.upper()} (Missão #{mission_id})\n\n"
@@ -214,7 +215,7 @@ def dispatch_mission_handoff(
     return {
         "target": target,
         "workspace": workspace,
-        "handoff_file": f"deliverables/{handoff_file.name}",
+        "handoff_file": f"deliverables/handoffs/{handoff_file.name}",
         "launched": launched,
         "detail": detail,
         "prompt": prompt_text,
