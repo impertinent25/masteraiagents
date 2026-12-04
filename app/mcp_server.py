@@ -1,7 +1,12 @@
 import asyncio
 import json
+import os
 import sys
+from pathlib import Path
 from typing import Any
+
+os.chdir(Path(__file__).resolve().parent.parent)
+
 from sqlmodel import Session
 import app.db as db_module
 from .db import init_db, Mission, get_mission, record_event
