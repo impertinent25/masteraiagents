@@ -630,8 +630,8 @@ def read_deliverable(filename: str):
         raise HTTPException(404, "Entregável não encontrado.")
     content = target.read_text(encoding="utf-8", errors="ignore")
     if target.suffix.lower() == ".html":
-        return HTMLResponse(content, headers={"Content-Security-Policy": "sandbox"})
-    return PlainTextResponse(content)
+        return HTMLResponse(content, headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"})
+    return PlainTextResponse(content, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/providers", tags=["Sistema & Saúde"], summary="Lista provedores LLM configurados no .env")

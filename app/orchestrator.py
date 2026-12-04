@@ -53,6 +53,7 @@ async def run_mission(
     dependency_context: str | None = None,
     rag_context: str | None = None,
     provider: str | None = None,
+    on_progress=None,
 ):
     if risk in {"critical", "high"} and not approved:
         return {
@@ -75,7 +76,7 @@ async def run_mission(
     )
     async with _llm_lock:
         try:
-            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider)
+            result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider, on_progress=on_progress)
             return {"status": "completed", "mode": used_provider, "result": result}
         except LocalModelError as exc:
             if not settings.simulate_if_model_offline:
@@ -140,6 +141,16 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         mission_id=mission.id,
         stage="llm_inference",
     )
+    def _stream_progress(tokens: int, tail: str):
+        bus.publish(
+            "llm_progress",
+            squad.id,
+            "orchestrator",
+            f"{squad.leader} gerando (~{tokens} tokens): ...{tail.strip()[-60:]}",
+            mission_id=mission.id,
+            stage="llm_inference",
+        )
+
     outcome = await run_mission(
         mission.objective,
         mission.risk,
@@ -148,6 +159,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
         dependency_context=dep_context,
         rag_context=rag_context,
         provider=mission.provider,
+        on_progress=_stream_progress,
     )
     mission.status = outcome["status"]
     mission.mode = outcome.get("mode")

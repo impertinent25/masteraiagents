@@ -16,20 +16,38 @@ def configured_providers() -> dict[str, dict]:
     }
 
 
-async def _generate_ollama(system_prompt: str, user_prompt: str) -> str:
+async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None) -> str:
+    import json as _json
+    use_stream = on_progress is not None
     payload = {
         "model": settings.ollama_model,
-        "stream": False,
+        "stream": use_stream,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
         "options": {"temperature": 0.2, "num_ctx": 4096},
     }
+    url = settings.ollama_base_url.rstrip("/") + "/api/chat"
     async with httpx.AsyncClient(timeout=settings.ollama_timeout_seconds, trust_env=False) as client:
-        response = await client.post(settings.ollama_base_url.rstrip("/") + "/api/chat", json=payload)
-        response.raise_for_status()
-        answer = response.json().get("message", {}).get("content", "")
+        if not use_stream:
+            response = await client.post(url, json=payload)
+            response.raise_for_status()
+            answer = response.json().get("message", {}).get("content", "")
+        else:
+            chunks = []
+            async with client.stream("POST", url, json=payload) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line:
+                        continue
+                    data = _json.loads(line)
+                    token = data.get("message", {}).get("content", "")
+                    if token:
+                        chunks.append(token)
+                        if len(chunks) % 30 == 0:
+                            on_progress(len(chunks), "".join(chunks)[-120:])
+            answer = "".join(chunks)
         if not answer:
             raise LocalModelError("Resposta vazia do Ollama")
         return answer[:12000]
@@ -101,11 +119,11 @@ async def _generate_anthropic(system_prompt: str, user_prompt: str) -> str:
         return answer[:12000]
 
 
-async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None) -> tuple[str, str]:
+async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None) -> tuple[str, str]:
     chosen = (provider or settings.llm_provider or "ollama").lower()
     try:
         if chosen == "ollama":
-            return await _generate_ollama(system_prompt, user_prompt), "ollama"
+            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress), "ollama"
         if chosen == "openai":
             return await _generate_openai(system_prompt, user_prompt), "openai"
         if chosen == "gemini":

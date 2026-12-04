@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlmodel import SQLModel, Field, Session, create_engine, select
 from .config import settings
 
@@ -51,6 +51,18 @@ class AuditEvent(SQLModel, table=True):
 
 connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 engine = create_engine(settings.database_url, connect_args=connect_args)
+
+
+def _enable_sqlite_wal(dbapi_conn, _conn_record):
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL;")
+    cur.execute("PRAGMA busy_timeout=5000;")
+    cur.execute("PRAGMA synchronous=NORMAL;")
+    cur.close()
+
+
+if settings.database_url.startswith("sqlite"):
+    event.listen(engine, "connect", _enable_sqlite_wal)
 
 
 def _migrate_sqlite_mission_columns():
