@@ -1,17 +1,20 @@
-"""Ponte Claude -> MASTER AI: aprende com o que é feito no Claude.
+"""Ponte Obsidian -> MASTER AI: aprende com o Claude e com as notas do Hagy.
 
-O Claude registra decisões, specs, logs e aprendizados no Segundo Cérebro (Obsidian).
-Este módulo lê essas notas e as ingere no RAG FTS5 do MASTER AI (KnowledgeItem) e
-como LearnedInsight (origin="claude_work"), para que as próximas missões dos squads
-encontrem esse contexto.
+O Claude registra decisões, specs, logs e aprendizados no Segundo Cérebro (Obsidian), e o
+Hagy escreve as notas dele nas pastas pessoais (A00 Inbox, A04 Daily Notes, B01 Projects...).
+Este módulo lê o cofre inteiro e ingere as notas no RAG FTS5 do MASTER AI (KnowledgeItem)
+e como LearnedInsight, para que o chat e as missões dos squads encontrem esse contexto.
 
 Regras:
-- Lê só notas do Claude: tudo em "C04 Claude Obsidian/" e qualquer nota com
-  "origem: claude" no frontmatter.
+- Nota do Claude: tudo em "C04 Claude Obsidian/" e qualquer nota com "origem: claude".
+  Vira fonte "claude_session".
+- Nota do Hagy: qualquer outra nota .md do cofre. Vira fonte "obsidian_hagy" (v2.6).
 - Ignora notas do próprio MASTER AI (stack com MASTER_AI, origem master_ai ou logs
-  "Missão_"), para não aprender com o próprio eco.
+  "Missão_"), índices, templates e a base gerada em 06_APRENDIZADOS, para não aprender
+  com o próprio eco.
 - Só lê o Obsidian: nunca escreve nele (sem laço de retroalimentação).
-- Incremental: guarda caminho + mtime; nota alterada atualiza o mesmo item.
+- Incremental: guarda caminho + mtime; nota alterada atualiza o mesmo item e nota apagada
+  sai da memória.
 """
 
 from __future__ import annotations
@@ -28,10 +31,11 @@ from .memory import KnowledgeItem, add_knowledge_item, _sync_fts
 from .squads import route_objective
 
 CLAUDE_FOLDER = "C04 Claude Obsidian"
-EXTRA_FOLDERS = ("B01 Projects", "B03 Resources", "B05 Systems")
-SKIP_PREFIXES = (".obsidian/", "_TEMPLATES/", "00_INDICE/")
-MAX_CONTENT_CHARS = 6000
+SKIP_PREFIXES = (".obsidian/", ".trash/", "_TEMPLATES/", "00_INDICE/", "06_APRENDIZADOS/")
+SKIP_SUFFIXES = (".excalidraw.md",)
+MAX_CONTENT_CHARS = 20000
 SOURCE_TYPE = "claude_session"
+SOURCE_TYPE_HAGY = "obsidian_hagy"
 
 
 class ClaudeSyncedNote(SQLModel, table=True):
@@ -64,10 +68,19 @@ class ClaudeSyncLoop:
         try:
             with Session(db_module.engine) as session:
                 res = sync_claude_notes(session)
-                if res.get("new") or res.get("updated"):
+                if res.get("new") or res.get("updated") or res.get("removed"):
                     from .db import record_event
 
-                    record_event(session, "claude_learning_synced", f"new={res['new']}; updated={res['updated']}")
+                    record_event(
+                        session,
+                        "claude_learning_synced",
+                        f"new={res['new']}; updated={res['updated']}; removed={res.get('removed', 0)}",
+                    )
+                    # o índice do Segundo Cérebro (usado na busca ao vivo) só se atualizava
+                    # quando alguém registrava nota; nota escrita à mão ficava de fora
+                    from .second_brain import reindex_second_brain
+
+                    res["reindexed"] = reindex_second_brain(vault_dir())
         except Exception as exc:  # nunca derruba o servidor
             res = {"ok": False, "error": str(exc)}
         self.last_result = res
@@ -123,28 +136,31 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     return {}, text
 
 
-def _is_claude_note(rel: str, meta: dict[str, str]) -> bool:
+def _classify(rel: str, meta: dict[str, str]) -> str:
+    """'eco' (do próprio MASTER AI, ignorar), 'claude' ou 'hagy'."""
     origem = meta.get("origem", "").lower()
     if origem == "master_ai":
-        return False
+        return "eco"
     if "MASTER_AI" in meta.get("stack", "").upper().replace(" ", "_"):
-        return False
+        return "eco"
     if "missão_" in Path(rel).name.lower():
-        return False
-    if rel.startswith(CLAUDE_FOLDER + "/"):
-        return True
-    return origem == "claude"
+        return "eco"
+    if rel.startswith(CLAUDE_FOLDER + "/") or origem == "claude":
+        return "claude"
+    return "hagy"
+
+
+def _is_claude_note(rel: str, meta: dict[str, str]) -> bool:
+    return _classify(rel, meta) == "claude"
 
 
 def _candidate_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    claude_root = root / CLAUDE_FOLDER
-    if claude_root.is_dir():
-        files.extend(claude_root.rglob("*.md"))
-    for folder in EXTRA_FOLDERS:
-        d = root / folder
-        if d.is_dir():
-            files.extend(d.rglob("*.md"))
+    for path in root.rglob("*.md"):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(SKIP_PREFIXES) or rel.lower().endswith(SKIP_SUFFIXES):
+            continue
+        files.append(path)
     return sorted(set(files))
 
 
@@ -166,55 +182,101 @@ def _key_lines(body: str, max_items: int = 4) -> list[str]:
     return out
 
 
+def _remove_note(session: Session, row: "ClaudeSyncedNote") -> None:
+    """Nota apagada do Obsidian: tira da memória do MASTER AI (item, FTS e insight)."""
+    from sqlalchemy import text
+
+    from .learning_engine import LearnedInsight
+
+    if row.knowledge_item_id:
+        session.connection().execute(
+            text("DELETE FROM knowledge_fts WHERE item_id = :id"), {"id": row.knowledge_item_id}
+        )
+        item = session.get(KnowledgeItem, row.knowledge_item_id)
+        if item:
+            session.delete(item)
+    if row.insight_id:
+        ins = session.get(LearnedInsight, row.insight_id)
+        if ins:
+            session.delete(ins)
+    session.delete(row)
+    session.commit()
+
+
 def sync_claude_notes(session: Session, root: Optional[Path] = None, limit: int = 500) -> dict:
-    """Ingere no RAG do MASTER AI as notas novas ou alteradas do Claude no Obsidian."""
+    """Ingere no RAG do MASTER AI as notas novas ou alteradas do Obsidian (Claude e Hagy)."""
     from .learning_engine import LearnedInsight
 
     root = root or vault_dir()
     if not root.is_dir():
         return {"ok": False, "reason": f"Cofre do Obsidian não encontrado: {root}", "new": 0, "updated": 0}
 
-    new = updated = skipped = 0
+    new = updated = skipped = removed = 0
     learned: list[str] = []
-    for path in _candidate_files(root):
+    candidates = _candidate_files(root)
+    seen: set[str] = set()
+    for path in candidates:
         if new + updated >= limit:
             break
         rel = path.relative_to(root).as_posix()
-        if rel.startswith(SKIP_PREFIXES):
-            continue
+        seen.add(rel)
         try:
             mtime = path.stat().st_mtime
             prev = session.get(ClaudeSyncedNote, rel)
-            if prev and abs(prev.mtime - mtime) < 1e-6:
+            # nota já aprendida e sem mudança: pula. Nota que antes foi ignorada é relida,
+            # porque a regra pode ter mudado (ex.: v2.6 passou a aprender as notas do Hagy).
+            if prev and prev.knowledge_item_id and abs(prev.mtime - mtime) < 1e-6:
                 continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text_ = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             skipped += 1
             continue
 
-        meta, body = _parse_frontmatter(text)
-        if not _is_claude_note(rel, meta) or len(body.strip()) < 40:
+        meta, body = _parse_frontmatter(text_)
+        kind = _classify(rel, meta)
+        if kind == "eco" or len(body.strip()) < 40:
             skipped += 1
-            session.merge(ClaudeSyncedNote(rel_path=rel, mtime=mtime))
-            session.commit()
+            was_learned = bool(prev and prev.knowledge_item_id)
+            if was_learned:
+                # virou eco ou ficou vazia: sai da memória
+                _remove_note(session, prev)
+                removed += 1
+            if was_learned or not prev or abs(prev.mtime - mtime) >= 1e-6:
+                session.merge(ClaudeSyncedNote(rel_path=rel, mtime=mtime))
+                session.commit()
             continue
 
+        is_claude = kind == "claude"
+        prefix = "[Claude]" if is_claude else "[Obsidian]"
         title = _title(path, meta, body)
         project = meta.get("projeto") or meta.get("project") or "Geral"
         squad = route_objective(f"{title} {project} {body[:600]}")
-        content = (
-            f"Origem: Claude (Obsidian: {rel})\nProjeto: {project}\n\n" + body[:MAX_CONTENT_CHARS]
-        )
+        origem_meta = meta.get("origem", "").strip()
+        if is_claude:
+            origem_txt = "Claude"
+        elif origem_meta:
+            origem_txt = f"Obsidian ({origem_meta})"
+        else:
+            origem_txt = "notas do Hagy"
+        content = f"Origem: {origem_txt} (Obsidian: {rel})\nProjeto: {project}\n\n" + body[:MAX_CONTENT_CHARS]
         tags = ",".join(
-            t for t in ["claude", "obsidian", re.sub(r"[^\w-]+", "_", project).strip("_"), squad.id] if t
+            t
+            for t in [
+                "claude" if is_claude else "hagy",
+                "obsidian",
+                re.sub(r"[^\w-]+", "_", project).strip("_"),
+                squad.id,
+            ]
+            if t
         )
 
         item = session.get(KnowledgeItem, prev.knowledge_item_id) if prev and prev.knowledge_item_id else None
         if item:
-            item.title = f"[Claude] {title}"[:200]
+            item.title = f"{prefix} {title}"[:200]
             item.content = content
             item.tags = tags
             item.domain = squad.id
+            item.source_type = SOURCE_TYPE if is_claude else SOURCE_TYPE_HAGY
             session.add(item)
             session.commit()
             session.refresh(item)
@@ -226,22 +288,22 @@ def sync_claude_notes(session: Session, root: Optional[Path] = None, limit: int 
             item = add_knowledge_item(
                 session,
                 KnowledgeItem(
-                    title=f"[Claude] {title}"[:200],
+                    title=f"{prefix} {title}"[:200],
                     content=content,
-                    source_type=SOURCE_TYPE,
+                    source_type=SOURCE_TYPE if is_claude else SOURCE_TYPE_HAGY,
                     source_url=f"obsidian://{rel}",
                     domain=squad.id,
                     scope="collective",
-                    confidence=0.9,
+                    confidence=0.9 if is_claude else 0.85,
                     validated=True,
                     tags=tags,
                 ),
             )
             ins = LearnedInsight(
                 domain=squad.id,
-                title=f"Aprendido com o Claude: {title}"[:200],
+                title=(f"Aprendido com o Claude: {title}" if is_claude else f"Aprendido do Obsidian: {title}")[:200],
                 technique=(" | ".join(_key_lines(body)) or body[:400])[:1200],
-                origin="claude_work",
+                origin="claude_work" if is_claude else "obsidian_hagy",
                 source_count=1,
             )
             session.add(ins)
@@ -249,7 +311,7 @@ def sync_claude_notes(session: Session, root: Optional[Path] = None, limit: int 
             session.refresh(ins)
             insight_id = ins.id
             new += 1
-            learned.append(title)
+            learned.append(f"{prefix} {title}")
 
         session.merge(
             ClaudeSyncedNote(
@@ -262,16 +324,37 @@ def sync_claude_notes(session: Session, root: Optional[Path] = None, limit: int 
         )
         session.commit()
 
-    total = len(session.exec(select(ClaudeSyncedNote).where(ClaudeSyncedNote.knowledge_item_id != None)).all())  # noqa: E711
+    # notas apagadas (ou movidas) do cofre saem da memória. Só quando a varredura achou
+    # notas: cofre vazio/offline (ex.: OneDrive sincronizando) não apaga nada.
+    if candidates and new + updated < limit:
+        for row in list(session.exec(select(ClaudeSyncedNote)).all()):
+            if row.rel_path in seen:
+                continue
+            if not (root / row.rel_path).exists():
+                if row.knowledge_item_id:
+                    removed += 1
+                _remove_note(session, row)
+
     return {
         "ok": True,
         "vault": str(root),
         "new": new,
         "updated": updated,
+        "removed": removed,
         "skipped": skipped,
-        "total_claude_notes": total,
+        **_totais(session),
         "learned_titles": learned[:20],
     }
+
+
+def _totais(session: Session) -> dict:
+    rows = session.exec(
+        select(ClaudeSyncedNote.rel_path, KnowledgeItem.source_type)
+        .join(KnowledgeItem, KnowledgeItem.id == ClaudeSyncedNote.knowledge_item_id)
+    ).all()
+    claude = sum(1 for _, st in rows if st == SOURCE_TYPE)
+    hagy = sum(1 for _, st in rows if st == SOURCE_TYPE_HAGY)
+    return {"total_claude_notes": claude, "total_hagy_notes": hagy, "total_notes": claude + hagy}
 
 
 def claude_sync_status(session: Session, limit: int = 10) -> dict:
@@ -284,6 +367,6 @@ def claude_sync_status(session: Session, limit: int = 10) -> dict:
     )
     return {
         "vault": str(vault_dir()),
-        "total_claude_notes": len(rows),
+        **_totais(session),
         "recent": [{"note": r.rel_path, "synced_at": r.synced_at.isoformat()} for r in rows[:limit]],
     }

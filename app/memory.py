@@ -18,6 +18,7 @@ SOURCE_TYPES = {
     "opinion",
     "local_doc",
     "claude_session",
+    "obsidian_hagy",
 }
 
 
@@ -159,6 +160,7 @@ the of and or to in on at for with is are be what how why which this that it
 # aprendizado automático de missão (que pode ser eco do próprio modelo).
 PESO_FONTE = {
     "claude_session": 1.35,
+    "obsidian_hagy": 1.3,
     "peer_reviewed": 1.2,
     "official_docs": 1.2,
     "primary_source": 1.15,
@@ -168,7 +170,13 @@ PESO_FONTE = {
     "mission_learning": 0.55,
 }
 
-_CABECALHO = re.compile(r"^(origem:|projeto:|\*\*projeto:\*\*|\*\*tags:\*\*|---|#)", re.IGNORECASE)
+_CABECALHO = re.compile(r"^(origem:|projeto:|\*\*projeto:\*\*|\*\*tags:\*\*|\*\*data:\*\*|---|#|- \[\[)", re.IGNORECASE)
+
+# Tamanho do trecho de cada fonte que vai para o modelo. 350 cortava a informação
+# (ex.: o teste A achava a nota mas a frase com a resposta ficava de fora).
+TRECHO_CHARS = 700
+# Fonte com nota menor que isso em relação à melhor é ruído (casou só palavras comuns).
+RELEVANCIA_MINIMA = 0.3
 
 
 def termos_de_busca(query: str, max_termos: int = 12) -> list[str]:
@@ -185,6 +193,35 @@ def termos_de_busca(query: str, max_termos: int = 12) -> list[str]:
 def _trecho_sem_cabecalho(content: str, limite: int = 350) -> str:
     linhas = [l.strip() for l in content.splitlines() if l.strip() and not _CABECALHO.match(l.strip())]
     return re.sub(r"\s+", " ", " ".join(linhas)).strip()[:limite]
+
+
+def _especificidade(termo: str, corpo_baixo: str) -> tuple:
+    """Termo mais específico primeiro: tem dígito, aparece pouco no texto e é longo."""
+    return (
+        0 if any(ch.isdigit() for ch in termo) else 1,
+        corpo_baixo.count(termo),
+        -len(termo),
+    )
+
+
+def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS) -> str:
+    """Trecho do corpo (sem cabeçalho) em volta do termo mais específico da busca."""
+    corpo = _trecho_sem_cabecalho(content, 60000)
+    if not corpo:
+        return ""
+    baixo = corpo.lower()
+    presentes = [t for t in termos if t in baixo]
+    if not presentes:
+        return corpo[:limite]
+    alvo = min(presentes, key=lambda t: _especificidade(t, baixo))
+    pos = baixo.find(alvo)
+    inicio = max(0, pos - limite // 3)
+    # começa numa fronteira de palavra
+    if inicio > 0:
+        esp = corpo.rfind(" ", 0, inicio)
+        inicio = esp + 1 if esp >= 0 and inicio - esp < 40 else inicio
+    pedaco = corpo[inicio:inicio + limite]
+    return ("… " if inicio > 0 else "") + pedaco + ("…" if inicio + limite < len(corpo) else "")
 
 
 def search_knowledge(
@@ -222,7 +259,8 @@ def search_knowledge(
             peso = PESO_FONTE.get(it.source_type, 1.0) * (1.0 if it.validated else 0.8)
             notas.append((nota * peso, it, trecho))
         notas.sort(key=lambda x: -x[0])
-        items = [(it, trecho) for _, it, trecho in notas]
+        melhor = notas[0][0] if notas else 0.0
+        items = [(it, trecho) for nota, it, trecho in notas if melhor <= 0 or nota >= melhor * RELEVANCIA_MINIMA]
     elif not termos:
         items = [(it, "") for it in session.exec(select(KnowledgeItem).order_by(KnowledgeItem.id.desc()).limit(50)).all()]
 
@@ -237,15 +275,7 @@ def search_knowledge(
             break
 
     def _snip(it: KnowledgeItem, trecho: str) -> str:
-        t = re.sub(r"\s+", " ", trecho).strip()
-        # o trecho do FTS pode cair no cabeçalho (caminho da nota, stack); aí usa o corpo
-        # limpo, a partir do primeiro termo buscado que aparecer
-        if not t or "Obsidian/" in t or "Origem:" in t or "**Projeto:**" in t or t.lower().startswith("projeto:"):
-            corpo = _trecho_sem_cabecalho(it.content, 6000)
-            baixo = corpo.lower()
-            pos = min([baixo.find(x) for x in termos if baixo.find(x) >= 0] or [0])
-            t = ("… " if pos > 80 else "") + corpo[max(0, pos - 80):][:340]
-        return t[:350]
+        return trecho_relevante(it.content, termos)
 
     return [
         {
@@ -265,7 +295,11 @@ def search_knowledge(
     ]
 
 
-def build_rag_context(session: Session, objective: str, squad_id: str, limit: int = 3) -> str:
+def build_rag_context(
+    session: Session, objective: str, squad_id: str, limit: int = 3, extra_after_hits: str = ""
+) -> str:
+    """Contexto para o modelo. Ordem importa: o prompt corta o fim, então vem primeiro o
+    que mais ajuda (fontes do RAG, depois a busca ao vivo do Obsidian, depois memórias)."""
     hits = search_knowledge(session, objective, squad_id=squad_id, validated_only=False, limit=limit)
     episodes = session.exec(
         select(EpisodicMemory)
@@ -285,6 +319,15 @@ def build_rag_context(session: Session, objective: str, squad_id: str, limit: in
         parts.append("Base de conhecimento (RAG - cite as fontes pelo ID quando usar):")
         for h in hits:
             parts.append(f"- {h['citation']}\n  Conteúdo: {h['snippet']}")
+    if extra_after_hits:
+        ja_citadas = {h.get("source_url") for h in hits if h.get("source_url")}
+        linhas = [
+            l for l in extra_after_hits.splitlines()
+            if not any(u and u.replace("obsidian://", "") in l for u in ja_citadas)
+        ]
+        extra = "\n".join(linhas).strip()
+        if extra and extra not in ("[Segundo Cérebro (Obsidian)]",):
+            parts.append(extra)
     if procedures:
         parts.append("Memória procedural aprovada do squad:")
         for p in procedures:

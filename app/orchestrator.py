@@ -50,6 +50,11 @@ def _save_deliverable(mission: Mission, squad) -> str:
 
 
 
+# Quanto do contexto (RAG + Obsidian) vai no prompt. 3 fontes de ~700 caracteres + citações
+# cabem com folga no num_ctx 4096 do Ollama.
+CONTEXTO_MAX_CHARS = 3500
+
+
 def consulta_rag_chat(objetivo: str, mensagem: str) -> str:
     """No chat, busca pelo que o Hagy acabou de perguntar.
 
@@ -85,7 +90,7 @@ async def run_mission(
     context_block = f"\nContexto da dependência concluída:\n{dependency_context[:1500]}\n" if dependency_context else ""
     rag_block = (
         "\nReferências internas (use só o que for relevante ao objetivo; ignore o resto e não cite fontes sem relação):\n"
-        f"{rag_context[:1800]}\n"
+        f"{rag_context[:CONTEXTO_MAX_CHARS]}\n"
     ) if rag_context else ""
     prompt = (
         f"Squad: {squad.name}\n"
@@ -149,16 +154,16 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     session.add(mission)
     session.commit()
 
-    rag_context = build_rag_context(session, mission.objective, squad.id, limit=3)
+    # v2.6: o Obsidian entra logo depois das fontes do RAG. Antes vinha no fim e o corte do
+    # prompt (1800 caracteres) jogava fora sempre (teste B: "não sei").
     sb_context = search_second_brain(mission.objective, limit=3)
+    rag_context = build_rag_context(session, mission.objective, squad.id, limit=3, extra_after_hits=sb_context)
     ag_context = build_antigravity_context(mission.objective)
     sub_context = select_subagent_context(squad.id, mission.objective)
     if sub_context:
         ag_context = f"{ag_context}\n\n{sub_context}".strip() if ag_context else sub_context
     if ag_context:
-        sb_context = f"{sb_context}\n\n{ag_context}".strip() if sb_context else ag_context
-    if sb_context:
-        rag_context = f"{rag_context}\n\n{sb_context}".strip() if rag_context else sb_context
+        rag_context = f"{rag_context}\n\n{ag_context}".strip() if rag_context else ag_context
     if rag_context:
         bus.publish(
             "rag_sync",
@@ -363,7 +368,11 @@ async def chat_mission_record(
     history = _chat_history(list_mission_steps(session, mission.id))
     record_step(session, mission.id, role="user", title="Você", output=user_message, status="completed")
 
-    rag_context = build_rag_context(session, consulta_rag_chat(mission.objective, user_message), squad.id, limit=3)
+    consulta = consulta_rag_chat(mission.objective, user_message)
+    # v2.6: o chat também consulta o Obsidian ao vivo (antes só as missões consultavam)
+    rag_context = build_rag_context(
+        session, consulta, squad.id, limit=3, extra_after_hits=search_second_brain(consulta, limit=3)
+    )
     system_prompt = (
         f"{SYSTEM_PROMPT}\n\n"
         f"Você está conversando como {squad.leader} (squad {squad.name}). "
@@ -372,7 +381,7 @@ async def chat_mission_record(
         "Se ele pedir uma ação que você não pode executar (ex.: mandar para o Claude), diga em uma frase qual botão usar no painel."
     )
     if rag_context:
-        system_prompt += f"\n\nReferências internas (use só se forem relevantes; não cite fontes sem relação):\n{rag_context[:1500]}"
+        system_prompt += f"\n\nReferências internas (use só se forem relevantes; não cite fontes sem relação):\n{rag_context[:CONTEXTO_MAX_CHARS]}"
 
     bus.publish("mind_thinking", squad.id, "orchestrator", f"{squad.leader} respondendo no chat da missão #{mission.id}...", mission_id=mission.id, stage="llm_inference")
     t0 = time.perf_counter()

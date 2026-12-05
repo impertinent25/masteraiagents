@@ -32,7 +32,7 @@ def test_master_ai_learns_from_claude_notes():
               "# Missao 9\n\nEste log veio do proprio MASTER AI e nao deve voltar para ele como aprendizado.")
         _note(vault / "B03 Resources" / "nota_do_hagy.md",
               "title: Nota pessoal",
-              "# Nota pessoal\n\nTexto autoral do Hagy, sem origem claude, que nao deve ser ingerido aqui.")
+              "# Nota pessoal\n\nTexto autoral do Hagy, sem origem claude. Desde a v2.6 entra como nota do Hagy.")
         _note(vault / "B03 Resources" / "aprendizado_claude.md",
               "title: Ollama com Ableton aberto\norigem: claude",
               "# Ollama com Ableton aberto\n\nCom o Ableton aberto sobra pouca RAM; usar qwen2.5:7b e fechar o Ableton antes de missoes longas.")
@@ -42,7 +42,9 @@ def test_master_ai_learns_from_claude_notes():
         try:
             with TestClient(app) as c:
                 r = c.post("/learning/sync-claude").json()
-                assert r["ok"] and r["new"] == 2, r
+                # 2 do Claude + 1 do Hagy (v2.6); o log da Missão 9 é eco e fica de fora
+                assert r["ok"] and r["new"] == 3, r
+                assert r["total_claude_notes"] == 2 and r["total_hagy_notes"] == 1, r
                 assert r["updated"] == 0
 
                 # incremental: nada muda, nada novo
@@ -69,7 +71,9 @@ def test_master_ai_learns_from_claude_notes():
                 hits = search_knowledge(s, "Zodiac Vite Phaser", limit=5)
                 assert any("[Claude]" in h["title"] and "Vite" in h["snippet"] for h in hits)
                 assert not any("Missao 9" in h["title"] for h in search_knowledge(s, "Missao 9 log", limit=10))
-                assert not any("Nota pessoal" in h["title"] for h in search_knowledge(s, "Nota pessoal autoral", limit=10))
+                pessoal = [h for h in search_knowledge(s, "Nota pessoal autoral", limit=10) if "Nota pessoal" in h["title"]]
+                assert pessoal and pessoal[0]["title"].startswith("[Obsidian]")
+                assert pessoal[0]["source_type"] == "obsidian_hagy"
                 origins = [i.origin for i in s.exec(select(LearnedInsight)).all()]
                 assert origins.count("claude_work") == 2
         finally:

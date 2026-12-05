@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     max_cpu_pct: float = 92.0
     share_token: Optional[str] = None
     claude_sync_enabled: bool = True
-    claude_sync_interval_minutes: int = 10
+    claude_sync_interval_minutes: int = 2
     obsidian_vault: Optional[str] = None
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

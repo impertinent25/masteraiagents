@@ -213,7 +213,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "2.5.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "2.6.0"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
@@ -856,15 +856,24 @@ def consolidate_learning(sync_obsidian: bool = True, session: Session = Depends(
     return res
 
 
-@app.post("/learning/sync-claude", tags=["RAG, Memória & Pesquisa"], summary="Aprende com o que foi feito no Claude (notas do Obsidian) agora")
+@app.post("/learning/sync-claude", tags=["RAG, Memória & Pesquisa"], summary="Aprende agora com o Obsidian (notas do Claude e do Hagy)")
 def sync_claude_learning(session: Session = Depends(get_session)):
     res = sync_claude_notes(session)
     if res.get("ok"):
-        record_event(session, "claude_learning_synced", f"new={res['new']}; updated={res['updated']}")
+        record_event(
+            session,
+            "claude_learning_synced",
+            f"new={res['new']}; updated={res['updated']}; removed={res.get('removed', 0)}",
+        )
+        if res.get("new") or res.get("updated") or res.get("removed"):
+            from .claude_sync import vault_dir
+            from .second_brain import reindex_second_brain
+
+            res["reindexed"] = reindex_second_brain(vault_dir())
     return res
 
 
-@app.get("/learning/claude-status", tags=["RAG, Memória & Pesquisa"], summary="Mostra o que o MASTER AI já aprendeu com o Claude")
+@app.get("/learning/claude-status", tags=["RAG, Memória & Pesquisa"], summary="Mostra o que o MASTER AI já aprendeu com o Claude e com o Obsidian")
 def claude_learning_status(session: Session = Depends(get_session)):
     return {**claude_sync_status(session), "loop": claude_sync_loop.status()}
 

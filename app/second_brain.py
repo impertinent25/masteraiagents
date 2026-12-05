@@ -1,4 +1,4 @@
-﻿"""Integração opcional com o Segundo Cérebro (Obsidian) em ~/.segundo-cerebro/brain.py."""
+"""Integração opcional com o Segundo Cérebro (Obsidian) em ~/.segundo-cerebro/brain.py."""
 
 from __future__ import annotations
 
@@ -35,6 +35,24 @@ def search_second_brain(query: str, limit: int = 3) -> str:
         return "\n".join(lines)
     except Exception:
         return ""
+
+
+def reindex_second_brain(vault: Optional[Path] = None) -> int | None:
+    """Reindexa o cofre no brain.py (busca ao vivo). Devolve o total de notas ou None.
+
+    Só reindexa se o cofre do brain.py for o mesmo que o MASTER AI leu (nos testes o cofre
+    é uma pasta temporária e o cofre real não pode ser mexido)."""
+    try:
+        mod = _load_brain_module()
+        if mod is None or not hasattr(mod, "index_vault"):
+            return None
+        brain_vault = getattr(mod, "VAULT_DIR", None)
+        if vault is not None and brain_vault is not None:
+            if Path(brain_vault).resolve() != Path(vault).resolve():
+                return None
+        return int(mod.index_vault())
+    except Exception:
+        return None
 
 
 def log_mission_to_second_brain(
