@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     min_free_ram_mb: int = 1500
     max_cpu_pct: float = 92.0
     share_token: Optional[str] = None
+    claude_sync_enabled: bool = True
+    claude_sync_interval_minutes: int = 10
+    obsidian_vault: Optional[str] = None
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

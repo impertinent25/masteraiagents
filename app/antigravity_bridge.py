@@ -170,7 +170,7 @@ def dispatch_mission_handoff(
     import shutil
     import subprocess
 
-    target = (target or "antigravity").lower()
+    target = (target or "claude").lower()
     if target not in {"antigravity", "claude"}:
         raise ValueError(f"Executor inválido: {target}")
 

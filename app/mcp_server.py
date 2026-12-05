@@ -79,7 +79,7 @@ MCP_TOOLS = [
     },
     {
         "name": "master_ai_get_handoff",
-        "description": "Obtém o handoff mais recente (ou de um mission_id específico) gerado pelo MASTER AI para execução no Antigravity/Claude.",
+        "description": "Obtém o handoff mais recente (ou de um mission_id específico) gerado pelo MASTER AI para execução no Claude (principal) ou no Antigravity.",
         "inputSchema": {
             "type": "object",
             "properties": {"mission_id": {"type": "integer", "description": "ID opcional da missão"}},
@@ -87,16 +87,21 @@ MCP_TOOLS = [
     },
     {
         "name": "master_ai_complete_handoff",
-        "description": "Registra de volta no MASTER AI o resultado de um handoff executado no Antigravity ou Claude.",
+        "description": "Registra de volta no MASTER AI o resultado de um handoff executado no Claude (principal) ou no Antigravity.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "mission_id": {"type": "integer", "description": "ID da missão no MASTER AI"},
                 "summary": {"type": "string", "description": "Resumo da entrega executada"},
-                "executor": {"type": "string", "enum": ["antigravity", "claude"], "default": "antigravity"},
+                "executor": {"type": "string", "enum": ["claude", "antigravity"], "default": "claude"},
             },
             "required": ["mission_id", "summary"],
         },
+    },
+    {
+        "name": "master_ai_learn_from_claude",
+        "description": "Faz o MASTER AI aprender agora com o que foi feito no Claude: ingere no RAG as notas novas ou alteradas do Claude no Obsidian (C04 Claude Obsidian e notas com origem: claude).",
+        "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 
@@ -106,13 +111,21 @@ async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> d
     if name == "master_ai_list_squads":
         return {"squads": public_squads()}
 
+    if name == "master_ai_learn_from_claude":
+        from .claude_sync import sync_claude_notes
+        with Session(db_module.engine) as session:
+            res = sync_claude_notes(session)
+            if res.get("ok") and (res["new"] or res["updated"]):
+                record_event(session, "claude_learning_synced", f"new={res['new']}; updated={res['updated']} (mcp)")
+            return res
+
     if name == "master_ai_complete_handoff":
         from datetime import datetime, timezone
         from .db import record_step
         from .memory import EpisodicMemory
         mid = int(args["mission_id"])
         summary = str(args.get("summary", "")).strip()
-        executor = str(args.get("executor", "antigravity")).lower()
+        executor = str(args.get("executor", "claude")).lower()
         if len(summary) < 4:
             raise ValueError("summary precisa ter ao menos 4 caracteres")
         with Session(db_module.engine) as session:

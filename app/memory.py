@@ -17,6 +17,7 @@ SOURCE_TYPES = {
     "tech_post",
     "opinion",
     "local_doc",
+    "claude_session",
 }
 
 

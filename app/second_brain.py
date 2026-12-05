@@ -52,7 +52,7 @@ def log_mission_to_second_brain(
         full_details = details.strip()
         if deliverable_path:
             full_details += f"\n\nEntregável local: `{deliverable_path}`"
-        created = mod.log_note(
+        kwargs = dict(
             title=title[:80],
             project="master-ai-mvp",
             category="Aprendizados",
@@ -61,6 +61,10 @@ def log_mission_to_second_brain(
             summary=summary[:400],
             details=full_details[:2000],
         )
+        try:
+            created = mod.log_note(**kwargs, origem="master_ai")
+        except TypeError:  # brain.py antigo, sem o campo origem
+            created = mod.log_note(**kwargs)
         return str(created)
     except Exception:
         return None

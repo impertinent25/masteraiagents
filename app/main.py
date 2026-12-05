@@ -11,6 +11,7 @@ from .events import bus
 from .llm import configured_providers
 from .antigravity_bridge import get_antigravity_status, dispatch_mission_handoff
 from .learning_engine import LearnedInsight, distill_all_articles, learn_from_mission
+from .claude_sync import sync_claude_notes, claude_sync_status, claude_sync_loop
 from .subagents import list_subagents_for_squad
 from .mcp_server import handle_jsonrpc
 from pydantic import BaseModel, Field
@@ -60,9 +61,12 @@ async def lifespan(app: FastAPI):
     recover_interrupted_missions()
     if settings.worker_enabled:
         worker.start(settings.worker_interval_seconds)
+    if settings.claude_sync_enabled:
+        claude_sync_loop.start(settings.claude_sync_interval_minutes)
     try:
         yield
     finally:
+        await claude_sync_loop.stop()
         await worker.stop()
 
 
@@ -190,7 +194,7 @@ class MissionCreate(BaseModel):
     require_review: bool = False
     provider: Optional[str] = Field(default=None, pattern="^(ollama|openai|gemini|anthropic)$")
     ollama_model: Optional[str] = Field(default=None, max_length=80)
-    target_executor: str = Field(default="master_ai", pattern="^(master_ai|antigravity|claude)$")
+    target_executor: str = Field(default="claude", pattern="^(master_ai|antigravity|claude)$")
 
 
 class ApprovalRequest(BaseModel):
@@ -718,7 +722,7 @@ def antigravity_sync_brain():
 
 
 class DispatchRequest(BaseModel):
-    target: str = Field(default="antigravity", pattern="^(antigravity|claude)$")
+    target: str = Field(default="claude", pattern="^(antigravity|claude)$")
     launch: bool = True
 
 
@@ -754,7 +758,7 @@ async def dispatch_mission(mission_id: int, payload: DispatchRequest, session: S
 
 class HandoffCompleteRequest(BaseModel):
     summary: str = Field(min_length=4, max_length=8000)
-    executor: str = Field(default="antigravity", pattern="^(antigravity|claude)$")
+    executor: str = Field(default="claude", pattern="^(antigravity|claude)$")
 
 
 @app.post("/missions/{mission_id}/complete-handoff", tags=["Antigravity & Segundo Cérebro"], summary="Registra a conclusão de um handoff executado no Antigravity ou Claude")
@@ -830,6 +834,19 @@ def consolidate_learning(sync_obsidian: bool = True, session: Session = Depends(
     res = distill_all_articles(session, sync_obsidian=sync_obsidian)
     record_event(session, "learning_consolidated", f"insights={res['insights_created']}; obsidian={res['obsidian_dossiers_updated']}")
     return res
+
+
+@app.post("/learning/sync-claude", tags=["RAG, Memória & Pesquisa"], summary="Aprende com o que foi feito no Claude (notas do Obsidian) agora")
+def sync_claude_learning(session: Session = Depends(get_session)):
+    res = sync_claude_notes(session)
+    if res.get("ok"):
+        record_event(session, "claude_learning_synced", f"new={res['new']}; updated={res['updated']}")
+    return res
+
+
+@app.get("/learning/claude-status", tags=["RAG, Memória & Pesquisa"], summary="Mostra o que o MASTER AI já aprendeu com o Claude")
+def claude_learning_status(session: Session = Depends(get_session)):
+    return {**claude_sync_status(session), "loop": claude_sync_loop.status()}
 
 
 @app.get("/learning/summary", tags=["RAG, Memória & Pesquisa"], summary="Lista aprendizados consolidados e técnicas aprendidas com o uso")

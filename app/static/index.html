@@ -501,10 +501,10 @@
                 <option value="gemini">Gemini (.env)</option>
                 <option value="anthropic">Claude (.env)</option>
               </select>
-              <select id="m-executor" class="mini-sel" onchange="updatePipelineBadge()" data-tip="1º Squads do MASTER AI planejam; depois direciona para Antigravity ou Claude.">
+              <select id="m-executor" class="mini-sel" onchange="updatePipelineBadge()" data-tip="1º Squads do MASTER AI planejam; depois direciona para o Claude (principal) ou o Antigravity.">
+                <option value="claude" selected>MASTER AI → Claude</option>
                 <option value="master_ai">Destino: Só MASTER AI</option>
                 <option value="antigravity">MASTER AI → Antigravity</option>
-                <option value="claude">MASTER AI → Claude</option>
               </select>
               <select id="risk" class="mini-sel" data-tip="Riscos high/critical exigem aprovação humana.">
                 <option value="low">Risco: Low</option>
