@@ -44,14 +44,15 @@ def test_queue_priority_dependency_and_approval():
             assert q1["mission"]["id"] == p["id"]
             assert q1["mission"]["status"] == "completed_simulated"
 
+            # v2.5: resposta simulada não conta como concluída, então o filho continua bloqueado
             q2 = c.post("/queue/next").json()
-            assert q2["processed"] is True
-            assert q2["mission"]["id"] == ch["id"]
-            assert q2["mission"]["status"] == "completed_simulated"
-            assert q2["mission"]["review_status"] == "pending"
+            assert q2["processed"] is False
+            filho = c.get(f"/missions/{ch['id']}").json()["mission"]
+            assert filho["status"] == "queued" and filho["review_status"] == "pending"
 
-            rev = c.post(f"/missions/{ch['id']}/review").json()
-            assert rev["review"]["review_status"] == "approved"
+            # revisão de entrega simulada é pulada (não há o que revisar)
+            rev = c.post(f"/missions/{p['id']}/review").json()
+            assert rev["review"]["review_status"] == "skipped"
 
             hr = c.post("/missions", json={"objective": "Executar deploy em producao no cluster", "risk": "high"}).json()
             r_blocked = c.post(f"/missions/{hr['id']}/run").json()

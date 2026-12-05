@@ -21,7 +21,7 @@ def test_master_ai_learns_from_claude_notes():
     orig_vault = settings.obsidian_vault
     orig_sync = settings.claude_sync_enabled
     settings.claude_sync_enabled = False
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         vault = Path(td) / "vault"
         claude = vault / "C04 Claude Obsidian"
         _note(claude / "07 Decisoes e Historico" / "2026-12-05_Decisao_Zodiac.md",
@@ -73,6 +73,7 @@ def test_master_ai_learns_from_claude_notes():
                 origins = [i.origin for i in s.exec(select(LearnedInsight)).all()]
                 assert origins.count("claude_work") == 2
         finally:
+            db_module.engine.dispose()  # Windows: solta o arquivo .db antes de apagar a pasta
             db_module.engine = orig_engine
             settings.obsidian_vault = orig_vault
             settings.claude_sync_enabled = orig_sync

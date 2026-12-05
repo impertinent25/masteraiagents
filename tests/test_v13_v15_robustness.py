@@ -56,7 +56,9 @@ def test_v13_v15_security_retry_validation_and_handoff():
                 assert len(chain) == 3
                 assert chain[1]["depends_on_id"] == chain[0]["id"]
                 assert chain[2]["depends_on_id"] == chain[1]["id"]
-                assert chain[2]["status"] == "completed_simulated"
+                # v2.5: etapa 1 simulada não destrava as etapas 2 e 3
+                assert chain[0]["status"] == "completed_simulated"
+                assert chain[1]["status"] == "queued" and chain[2]["status"] == "queued"
 
                 # 5. Continuous mission chat endpoint
                 chat = c.post(f"/missions/{m['id']}/chat", json={"message": "Detalhe o passo 1 por favor"})

@@ -20,8 +20,8 @@ def test_dashboard_served():
             with TestClient(app) as c:
                 r = c.get("/")
                 assert r.status_code == 200
-                assert "2026 Neural Command" in r.text
-                assert "symbiosis-canvas" in r.text
+                assert "MASTER AI — Núcleo" in r.text
+                assert 'id="cubo"' in r.text and "/events/stream" in r.text
 
                 m = c.post("/missions", json={"objective": "Testar evento SSE na simbiose", "risk": "low"}).json()
                 c.post(f"/missions/{m['id']}/run")

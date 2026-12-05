@@ -21,3 +21,9 @@ dist/
 Thumbs.db
 
 deliverables/
+
+# v2.5
+*.db-wal
+*.db-shm
+backups/
+app/static/*_backup.html

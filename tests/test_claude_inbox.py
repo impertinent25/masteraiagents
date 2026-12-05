@@ -14,7 +14,7 @@ def test_claude_inbox_lists_and_clears_handoffs():
     settings.ollama_base_url = "http://127.0.0.1:59999"
     settings.simulate_if_model_offline = True
     settings.claude_sync_enabled = False
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         db_module.engine = create_engine(f"sqlite:///{Path(td) / 'i.db'}", connect_args={"check_same_thread": False})
         bridge.DELIVERABLES_DIR = Path(td) / "deliverables"
         try:
@@ -36,5 +36,6 @@ def test_claude_inbox_lists_and_clears_handoffs():
                 assert done.status_code == 200
                 assert c.get("/handoffs/pending").json()["count"] == 0
         finally:
+            db_module.engine.dispose()  # Windows: solta o arquivo .db antes de apagar a pasta
             db_module.engine, bridge.DELIVERABLES_DIR = orig_engine, orig_dir
             settings.ollama_base_url, settings.simulate_if_model_offline, settings.claude_sync_enabled = orig_url, orig_sim, orig_sync

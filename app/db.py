@@ -5,7 +5,9 @@ from sqlmodel import SQLModel, Field, Session, create_engine, select
 from .config import settings
 
 PRIORITY_RANK = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
-DONE_STATUSES = {"completed", "completed_simulated"}
+# Simulada NÃO é concluída: não destrava a próxima etapa da cadeia nem pode ser enviada ao Claude.
+DONE_STATUSES = {"completed"}
+FINISHED_STATUSES = {"completed", "completed_simulated"}
 
 
 class Mission(SQLModel, table=True):

@@ -23,6 +23,7 @@ from .db import (
     Mission,
     MissionStep,
     DONE_STATUSES,
+    FINISHED_STATUSES,
     AuditEvent,
     record_event,
     get_mission,
@@ -212,7 +213,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "2.0.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "2.5.0"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
@@ -737,7 +738,8 @@ async def dispatch_mission(mission_id: int, payload: DispatchRequest, session: S
     if mission.status == "queued":
         await execute_mission_record(session, mission, squad)
         session.refresh(mission)
-    if mission.status not in DONE_STATUSES:
+    # Simulada pode ir para o Claude/Antigravity: é justamente quando o modelo local falhou.
+    if mission.status not in FINISHED_STATUSES:
         raise HTTPException(409, f"Missão ainda não concluída pelo MASTER AI (status={mission.status})")
     mission.target_executor = payload.target
     session.add(mission)

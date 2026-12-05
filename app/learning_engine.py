@@ -160,6 +160,22 @@ def distill_all_articles(session: Session, sync_obsidian: bool = True) -> dict:
     }
 
 
+TESTE_RE = re.compile(r"^\s*(teste|testar|test)\b", re.IGNORECASE)
+MIN_RESPOSTA = 200
+
+
+def _linhas_aprendidas(text: str, max_items: int = 4) -> list[str]:
+    """Linhas úteis da resposta, sem as que só repetem fontes do contexto (eco do RAG)."""
+    out = []
+    for linha in _extract_key_lines(text, max_items=max_items * 3):
+        if "[Fonte #" in linha or linha.lower().startswith(("fonte:", "fontes:", "referência")):
+            continue
+        out.append(linha)
+        if len(out) >= max_items:
+            break
+    return out
+
+
 def learn_from_mission(
     session: Session,
     mission_id: int,
@@ -168,38 +184,83 @@ def learn_from_mission(
     result_text: str,
     origin: str = "mission_execution",
 ) -> Optional[LearnedInsight]:
-    """Autoalimenta o RAG interno e o Obsidian com o aprendizado de cada missão real concluída."""
-    if not result_text or len(result_text.strip()) < 20:
+    """Guarda o que uma missão real ensinou, sem poluir a base.
+
+    v2.5:
+    - não aprende de missões de teste nem de respostas curtas (ex.: "Brasília.", "ok");
+    - o aprendizado entra como NÃO validado e só para o próprio squad; vira coletivo
+      quando uma revisão cruzada aprova (promote_mission_learning) ou quando vem de um
+      handoff concluído pelo Claude/Antigravity;
+    - uma missão gera um único item: novas respostas atualizam o mesmo item;
+    - linhas que só citam fontes do contexto não contam como técnica aprendida.
+    """
+    if not result_text or len(result_text.strip()) < MIN_RESPOSTA:
+        return None
+    if TESTE_RE.match(objective or ""):
+        return None
+    key_lines = _linhas_aprendidas(result_text, max_items=4)
+    if not key_lines:
         return None
     squad = get_squad(squad_id)
     squad_name = squad.name if squad else squad_id
-    key_lines = _extract_key_lines(result_text, max_items=4)
     technique = " | ".join(key_lines)[:1200]
     title = f"Aprendizado Missão #{mission_id}: {objective[:70]}"
+    confiavel = origin == "handoff_completion"
+    conteudo = f"Objetivo: {objective}\nSquad: {squad_name}\nTécnicas e padrões aprendidos:\n" + "\n".join(f"- {l}" for l in key_lines)
 
-    ins = LearnedInsight(
-        domain=squad_id,
-        title=title,
-        technique=technique,
-        origin=origin,
-        source_count=1,
-    )
+    prefixo = f"Aprendizado Missão #{mission_id}:"
+    ins = session.exec(select(LearnedInsight).where(LearnedInsight.title.startswith(prefixo))).first()
+    if ins:
+        ins.technique = technique
+        ins.origin = origin
+    else:
+        ins = LearnedInsight(domain=squad_id, title=title, technique=technique, origin=origin, source_count=1)
     session.add(ins)
     session.commit()
     session.refresh(ins)
 
-    # Autoalimenta o RAG FTS5 do MASTER AI para futuras missões encontrarem essa técnica
-    add_knowledge_item(
-        session,
-        KnowledgeItem(
-            title=title,
-            content=f"Objetivo: {objective}\nSquad: {squad_name}\nTécnicas e padrões aprendidos:\n" + "\n".join(f"- {l}" for l in key_lines),
-            source_type="mission_learning",
-            domain=squad_id,
-            scope="collective",
-            confidence=0.85,
-            validated=True,
-            tags=f"auto_learning,{squad_id},{origin}",
-        ),
-    )
+    item = session.exec(
+        select(KnowledgeItem).where(KnowledgeItem.source_type == "mission_learning", KnowledgeItem.title.startswith(prefixo))
+    ).first()
+    if item:
+        from .memory import _sync_fts
+
+        item.content = conteudo
+        item.tags = f"auto_learning,{squad_id},{origin}"
+        if confiavel:
+            item.validated, item.scope, item.confidence = True, "collective", 0.85
+        session.add(item)
+        session.commit()
+        session.refresh(item)
+        _sync_fts(session, item)
+        session.commit()
+    else:
+        add_knowledge_item(
+            session,
+            KnowledgeItem(
+                title=title,
+                content=conteudo,
+                source_type="mission_learning",
+                domain=squad_id,
+                scope="collective" if confiavel else "squad",
+                confidence=0.85 if confiavel else 0.6,
+                validated=confiavel,
+                tags=f"auto_learning,{squad_id},{origin}",
+            ),
+        )
     return ins
+
+
+def promote_mission_learning(session: Session, mission_id: int) -> int:
+    """Revisão cruzada aprovou: o aprendizado da missão passa a valer para todos os squads."""
+    itens = session.exec(
+        select(KnowledgeItem).where(
+            KnowledgeItem.source_type == "mission_learning",
+            KnowledgeItem.title.startswith(f"Aprendizado Missão #{mission_id}:"),
+        )
+    ).all()
+    for it in itens:
+        it.validated, it.scope, it.confidence = True, "collective", 0.85
+        session.add(it)
+    session.commit()
+    return len(itens)

@@ -145,6 +145,48 @@ def format_citation(item: KnowledgeItem) -> str:
     return f"[Fonte #{item.id}: {item.title} | {item.source_type} | {ref} | {status}]"
 
 
+# Palavras que não ajudam a achar nada (pt + en). Sem elas a busca usa os termos que importam.
+STOPWORDS = set("""
+a o as os um uma uns umas de do da dos das em no na nos nas por para pra pelo pela pelos pelas com sem sob sobre
+e ou mas que se ao aos à às é são ser foi era está estão esta este isso isto esse essa aquele aquela
+eu tu ele ela nós vós eles elas me te lhe nos vos meu minha seu sua nosso nossa qual quais quando onde
+como porque porquê quanto quanta muito muita mais menos já não sim também só apenas até após entre
+responda responder diga explique faça cite fonte linhas linha frase curta curto resposta pergunta
+the of and or to in on at for with is are be what how why which this that it
+""".split())
+
+# Peso por tipo de fonte: o que o Claude registrou e artigos validados valem mais que
+# aprendizado automático de missão (que pode ser eco do próprio modelo).
+PESO_FONTE = {
+    "claude_session": 1.35,
+    "peer_reviewed": 1.2,
+    "official_docs": 1.2,
+    "primary_source": 1.15,
+    "distilled_learning": 1.0,
+    "preprint": 1.0,
+    "local_doc": 1.0,
+    "mission_learning": 0.55,
+}
+
+_CABECALHO = re.compile(r"^(origem:|projeto:|\*\*projeto:\*\*|\*\*tags:\*\*|---|#)", re.IGNORECASE)
+
+
+def termos_de_busca(query: str, max_termos: int = 12) -> list[str]:
+    vistos: list[str] = []
+    for tok in re.findall(r"[0-9A-Za-zÀ-ÿ_]{2,}", query.lower()):
+        if tok in STOPWORDS or tok in vistos:
+            continue
+        vistos.append(tok)
+    # termos mais longos primeiro: costumam ser os mais específicos
+    vistos.sort(key=lambda t: -len(t))
+    return vistos[:max_termos]
+
+
+def _trecho_sem_cabecalho(content: str, limite: int = 350) -> str:
+    linhas = [l.strip() for l in content.splitlines() if l.strip() and not _CABECALHO.match(l.strip())]
+    return re.sub(r"\s+", " ", " ".join(linhas)).strip()[:limite]
+
+
 def search_knowledge(
     session: Session,
     query: str,
@@ -152,39 +194,58 @@ def search_knowledge(
     validated_only: bool = False,
     limit: int = 5,
 ) -> list[dict]:
-    tokens = re.findall(r"[0-9A-Za-zÀ-ÿ_]{2,}", query)
-    matched_ids: list[int] = []
-    if tokens:
-        fts_query = " OR ".join(tokens[:8])
+    termos = termos_de_busca(query)
+    candidatos: list[tuple[int, float, str]] = []  # (item_id, nota, trecho)
+    if termos:
+        fts_query = " OR ".join(f'"{t}"' for t in termos)
         try:
             rows = session.connection().execute(
                 text(
-                    "SELECT item_id FROM knowledge_fts "
-                    "WHERE knowledge_fts MATCH :q ORDER BY rank LIMIT :lim"
+                    "SELECT item_id, bm25(knowledge_fts, 0.0, 6.0, 1.0, 2.0, 0.0) AS r, "
+                    "snippet(knowledge_fts, 2, '', '', ' … ', 40) AS s "
+                    "FROM knowledge_fts WHERE knowledge_fts MATCH :q ORDER BY r LIMIT :lim"
                 ),
-                {"q": fts_query, "lim": limit * 4},
+                {"q": fts_query, "lim": max(limit * 8, 40)},
             ).fetchall()
-            matched_ids = [int(r[0]) for r in rows]
+            candidatos = [(int(r[0]), -float(r[1]), r[2] or "") for r in rows]
         except Exception:
-            matched_ids = []
+            candidatos = []
 
-    items: list[KnowledgeItem] = []
-    if matched_ids:
-        all_candidates = session.exec(select(KnowledgeItem).where(KnowledgeItem.id.in_(matched_ids))).all()
-        by_id = {it.id: it for it in all_candidates}
-        items = [by_id[mid] for mid in matched_ids if mid in by_id]
-    else:
-        items = list(session.exec(select(KnowledgeItem).order_by(KnowledgeItem.id.desc()).limit(50)).all())
+    items: list[tuple[KnowledgeItem, str]] = []
+    if candidatos:
+        by_id = {it.id: it for it in session.exec(select(KnowledgeItem).where(KnowledgeItem.id.in_([c[0] for c in candidatos]))).all()}
+        notas = []
+        for iid, nota, trecho in candidatos:
+            it = by_id.get(iid)
+            if not it:
+                continue
+            peso = PESO_FONTE.get(it.source_type, 1.0) * (1.0 if it.validated else 0.8)
+            notas.append((nota * peso, it, trecho))
+        notas.sort(key=lambda x: -x[0])
+        items = [(it, trecho) for _, it, trecho in notas]
+    elif not termos:
+        items = [(it, "") for it in session.exec(select(KnowledgeItem).order_by(KnowledgeItem.id.desc()).limit(50)).all()]
 
-    filtered: list[KnowledgeItem] = []
-    for it in items:
+    filtered: list[tuple[KnowledgeItem, str]] = []
+    for it, trecho in items:
         if validated_only and not it.validated:
             continue
         if squad_id and it.domain != squad_id and it.scope != "collective":
             continue
-        filtered.append(it)
+        filtered.append((it, trecho))
         if len(filtered) >= limit:
             break
+
+    def _snip(it: KnowledgeItem, trecho: str) -> str:
+        t = re.sub(r"\s+", " ", trecho).strip()
+        # o trecho do FTS pode cair no cabeçalho (caminho da nota, stack); aí usa o corpo
+        # limpo, a partir do primeiro termo buscado que aparecer
+        if not t or "Obsidian/" in t or "Origem:" in t or "**Projeto:**" in t or t.lower().startswith("projeto:"):
+            corpo = _trecho_sem_cabecalho(it.content, 6000)
+            baixo = corpo.lower()
+            pos = min([baixo.find(x) for x in termos if baixo.find(x) >= 0] or [0])
+            t = ("… " if pos > 80 else "") + corpo[max(0, pos - 80):][:340]
+        return t[:350]
 
     return [
         {
@@ -197,10 +258,10 @@ def search_knowledge(
             "doi": it.doi,
             "confidence": it.confidence,
             "validated": it.validated,
-            "snippet": it.content[:350],
+            "snippet": _snip(it, trecho),
             "citation": format_citation(it),
         }
-        for it in filtered
+        for it, trecho in filtered
     ]
 
 

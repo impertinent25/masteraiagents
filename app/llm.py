@@ -1,3 +1,4 @@
+import re
 from typing import Optional
 import httpx
 from .config import settings
@@ -5,6 +6,25 @@ from .config import settings
 
 class LocalModelError(RuntimeError):
     pass
+
+
+class LocalModelTimeout(LocalModelError):
+    """O modelo existe e está online, mas demorou demais para responder."""
+
+
+class LocalModelOffline(LocalModelError):
+    """Não foi possível nem conectar ao provedor (ex.: Ollama desligado)."""
+
+
+_THINK_BLOCK = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
+
+
+def clean_answer(text: str) -> str:
+    """Remove o raciocínio interno (<think>...</think>) de modelos como deepseek-r1."""
+    text = _THINK_BLOCK.sub("", text or "")
+    if "</think>" in text.lower():
+        text = re.split(r"</think>", text, flags=re.IGNORECASE)[-1]
+    return text.strip()
 
 
 def configured_providers() -> dict[str, dict]:
@@ -16,20 +36,31 @@ def configured_providers() -> dict[str, dict]:
     }
 
 
-async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None, model_override: Optional[str] = None, on_token=None) -> str:
-    import json as _json
+async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=None, model_override: Optional[str] = None, on_token=None, history: Optional[list[dict]] = None) -> str:
     use_stream = (on_progress is not None) or (on_token is not None)
+    model = model_override or settings.ollama_model
     payload = {
-        "model": model_override or settings.ollama_model,
+        "model": model,
         "stream": use_stream,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        "options": {"temperature": 0.2, "num_ctx": 4096},
+        "messages": [{"role": "system", "content": system_prompt}, *(history or []), {"role": "user", "content": user_prompt}],
+        "options": {"temperature": 0.3, "num_ctx": 4096},
     }
     url = settings.ollama_base_url.rstrip("/") + "/api/chat"
-    async with httpx.AsyncClient(timeout=settings.ollama_timeout_seconds, trust_env=False) as client:
+    timeout = httpx.Timeout(settings.ollama_timeout_seconds, connect=10.0)
+    try:
+        return await _ollama_request(url, payload, use_stream, on_progress, on_token, timeout)
+    except httpx.TimeoutException as exc:
+        raise LocalModelTimeout(
+            f"o modelo {model} não respondeu em {settings.ollama_timeout_seconds}s "
+            "(pesado demais para a RAM livre agora; tente qwen2.5:7b)"
+        ) from exc
+    except httpx.ConnectError as exc:
+        raise LocalModelOffline(f"Ollama offline em {settings.ollama_base_url} ({exc or type(exc).__name__})") from exc
+
+
+async def _ollama_request(url, payload, use_stream, on_progress, on_token, timeout) -> str:
+    import json as _json
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
         if not use_stream:
             response = await client.post(url, json=payload)
             response.raise_for_status()
@@ -50,6 +81,7 @@ async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=Non
                         if on_progress is not None and len(chunks) % 30 == 0:
                             on_progress(len(chunks), "".join(chunks)[-120:])
             answer = "".join(chunks)
+        answer = clean_answer(answer)
         if not answer:
             raise LocalModelError("Resposta vazia do Ollama")
         return answer[:12000]
@@ -121,17 +153,32 @@ async def _generate_anthropic(system_prompt: str, user_prompt: str) -> str:
         return answer[:12000]
 
 
-async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None, ollama_model: Optional[str] = None, on_token=None) -> tuple[str, str]:
+def _flatten_history(history: Optional[list[dict]], user_prompt: str) -> str:
+    if not history:
+        return user_prompt
+    lines = [f"[{'Usuário' if h['role'] == 'user' else 'Assistente'}]: {h['content']}" for h in history]
+    return "Conversa até aqui:\n" + "\n\n".join(lines) + f"\n\nNova mensagem do usuário:\n{user_prompt}"
+
+
+async def generate(system_prompt: str, user_prompt: str, provider: Optional[str] = None, on_progress=None, ollama_model: Optional[str] = None, on_token=None, history: Optional[list[dict]] = None) -> tuple[str, str]:
+    """history: lista de {"role": "user"|"assistant", "content": str}, sem a mensagem atual."""
     chosen = (provider or settings.llm_provider or "ollama").lower()
     try:
         if chosen == "ollama":
-            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress, model_override=ollama_model, on_token=on_token), "ollama"
+            return await _generate_ollama(system_prompt, user_prompt, on_progress=on_progress, model_override=ollama_model, on_token=on_token, history=history), "ollama"
+        flat = _flatten_history(history, user_prompt)
         if chosen == "openai":
-            return await _generate_openai(system_prompt, user_prompt), "openai"
+            return await _generate_openai(system_prompt, flat), "openai"
         if chosen == "gemini":
-            return await _generate_gemini(system_prompt, user_prompt), "gemini"
+            return await _generate_gemini(system_prompt, flat), "gemini"
         if chosen == "anthropic":
-            return await _generate_anthropic(system_prompt, user_prompt), "anthropic"
+            return await _generate_anthropic(system_prompt, flat), "anthropic"
         raise LocalModelError(f"Provedor desconhecido: {chosen}")
+    except LocalModelError:
+        raise
+    except httpx.TimeoutException as exc:
+        raise LocalModelTimeout(f"{chosen}: sem resposta dentro do tempo limite") from exc
+    except httpx.ConnectError as exc:
+        raise LocalModelOffline(f"{chosen}: não foi possível conectar ({type(exc).__name__})") from exc
     except (httpx.HTTPError, ValueError, KeyError) as exc:
-        raise LocalModelError(f"{chosen}: {exc}") from exc
+        raise LocalModelError(f"{chosen}: {type(exc).__name__}: {exc}") from exc

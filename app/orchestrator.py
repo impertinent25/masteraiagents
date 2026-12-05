@@ -4,9 +4,9 @@ import re
 from pathlib import Path
 from datetime import datetime, timezone
 from sqlmodel import Session
-from .llm import generate, LocalModelError
+from .llm import generate, LocalModelError, LocalModelOffline
 from .config import settings
-from .db import Mission, DONE_STATUSES, record_event, record_step
+from .db import Mission, DONE_STATUSES, FINISHED_STATUSES, record_event, record_step
 from .memory import EpisodicMemory, build_rag_context
 from .events import bus
 from .second_brain import search_second_brain, log_mission_to_second_brain
@@ -16,8 +16,9 @@ from .subagents import select_subagent_context
 
 SYSTEM_PROMPT = (
     "Você é um especialista do MASTER AI operando em ambiente local solo (Windows, Ryzen 5 5600, 18 GB RAM, SQLite WAL + FastAPI). "
-    "Responda em português. Separe fatos, hipóteses e recomendações. Nunca afirme ter executado "
-    "ferramentas, testes ou pesquisas que não realizou. Não solicite segredos. "
+    "Responda em português, direto e simples. Ajuste o tamanho ao pedido: pergunta simples → resposta curta, sem seções nem planos. "
+    "Só use estrutura (fatos, hipóteses, recomendações, passos) quando o usuário pedir um plano, análise ou projeto. "
+    "Nunca afirme ter executado ferramentas, testes ou pesquisas que não realizou. Não solicite segredos. "
     "Proibido sugerir prazos de meses, reuniões de equipe, microserviços ou migração para PostgreSQL salvo pedido explícito: "
     "foque em passos técnicos concretos, arquivos reais e handoff imediato para Antigravity/Claude."
 )
@@ -49,6 +50,20 @@ def _save_deliverable(mission: Mission, squad) -> str:
 
 
 
+def consulta_rag_chat(objetivo: str, mensagem: str) -> str:
+    """No chat, busca pelo que o Hagy acabou de perguntar.
+
+    Antes o objetivo antigo era colado na frente e dominava a busca (ex.: a pergunta sobre o
+    Núcleo trazia o aprendizado da "capital do Brasil"). Só usa o objetivo quando a mensagem
+    é curta demais para buscar sozinha ("e agora?", "continua").
+    """
+    from .memory import termos_de_busca
+
+    if len(termos_de_busca(mensagem)) >= 3:
+        return mensagem
+    return f"{objetivo} {mensagem}"
+
+
 async def run_mission(
     objective: str,
     risk: str,
@@ -68,7 +83,10 @@ async def run_mission(
             "result": "Ação de alto impacto bloqueada para aprovação humana. Nenhuma ação externa foi executada.",
         }
     context_block = f"\nContexto da dependência concluída:\n{dependency_context[:1500]}\n" if dependency_context else ""
-    rag_block = f"\n{rag_context[:1800]}\n" if rag_context else ""
+    rag_block = (
+        "\nReferências internas (use só o que for relevante ao objetivo; ignore o resto e não cite fontes sem relação):\n"
+        f"{rag_context[:1800]}\n"
+    ) if rag_context else ""
     prompt = (
         f"Squad: {squad.name}\n"
         f"Líder: {squad.leader}\n"
@@ -78,21 +96,29 @@ async def run_mission(
         f"{context_block}"
         f"{rag_block}"
         f"Objetivo: {objective}\n"
-        "Crie uma primeira entrega concreta. Declare premissas e limitações."
+        "Se o objetivo for uma pergunta simples, responda direto em poucas linhas. "
+        "Se for uma tarefa ou projeto, crie uma primeira entrega concreta e declare premissas e limitações."
     )
     async with _llm_lock:
         try:
             result, used_provider = await generate(SYSTEM_PROMPT, prompt, provider=provider, on_progress=on_progress, ollama_model=ollama_model, on_token=on_token)
             return {"status": "completed", "mode": used_provider, "result": result}
         except LocalModelError as exc:
-            if not settings.simulate_if_model_offline:
-                return {"status": "failed", "mode": "error", "error": str(exc), "result": f"Ollama indisponível: {exc}"}
+            # Só "simula" quando o provedor está realmente desligado e a config permite.
+            # Timeout/erro do modelo vira falha clara — nunca uma resposta falsa.
+            if not (isinstance(exc, LocalModelOffline) and settings.simulate_if_model_offline):
+                return {
+                    "status": "failed",
+                    "mode": "error",
+                    "error": str(exc),
+                    "result": f"⚠️ Sem resposta: {exc}. Nada foi gerado — reenvie a missão (de preferência com qwen2.5:7b).",
+                }
             return {
                 "status": "completed_simulated",
                 "mode": "simulation",
                 "error": str(exc),
                 "result": (
-                    f"Simulação (fallback — motivo: {exc}): missão encaminhada para {squad.name} "
+                    f"⚠️ Sem resposta real (simulação — motivo: {exc}). Missão encaminhada para {squad.name} "
                     f"({squad.leader}). Próximos passos: decompor objetivo, levantar dependências, "
                     f"produzir proposta, validar e registrar decisões. Objetivo: {objective}"
                 ),
@@ -178,7 +204,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
     mission.mode = outcome.get("mode")
     mission.error = outcome.get("error")
     mission.result = outcome["result"]
-    if mission.status in DONE_STATUSES:
+    if mission.status in FINISHED_STATUSES:
         mission.deliverable_path = _save_deliverable(mission, squad)
         if getattr(mission, "target_executor", "master_ai") in {"antigravity", "claude"}:
             handoff = dispatch_mission_handoff(
@@ -285,6 +311,10 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
 
     mission.review_status = verdict
     mission.review_notes = notes
+    if verdict == "approved" and mode != "simulation":
+        from .learning_engine import promote_mission_learning
+
+        promote_mission_learning(session, mission.id)
     mission.updated_at = datetime.now(timezone.utc)
     session.add(mission)
     session.commit()
@@ -303,6 +333,24 @@ async def review_mission_record(session: Session, mission: Mission, reviewer_squ
     return {"review_status": verdict, "mode": mode, "notes": notes}
 
 
+CHAT_HISTORY_TURNS = 8
+
+
+def _chat_history(steps) -> list[dict]:
+    """Converte as etapas da missão em conversa real (user/assistant), sem falhas nem simulações."""
+    history: list[dict] = []
+    for st in steps:
+        if not st.output or st.status in {"failed", "completed_simulated"}:
+            continue
+        role = "user" if st.role == "user" else "assistant"
+        content = st.output[:1500]
+        if history and history[-1]["role"] == role:
+            history[-1]["content"] += "\n\n" + content
+        else:
+            history.append({"role": role, "content": content})
+    return history[-CHAT_HISTORY_TURNS:]
+
+
 async def chat_mission_record(
     session: Session,
     mission: Mission,
@@ -312,21 +360,19 @@ async def chat_mission_record(
 ) -> dict:
     from .db import list_mission_steps
 
+    history = _chat_history(list_mission_steps(session, mission.id))
     record_step(session, mission.id, role="user", title="Você", output=user_message, status="completed")
-    steps = list_mission_steps(session, mission.id)
-    history_lines = []
-    for st in steps[-8:]:
-        history_lines.append(f"[{st.role}]: {(st.output or '')[:1200]}")
-    history_block = "\n\n".join(history_lines)
 
-    rag_context = build_rag_context(session, f"{mission.objective} {user_message}", squad.id, limit=3)
-    prompt = (
-        f"Squad: {squad.name} ({squad.leader})\n"
-        f"Objetivo inicial da missão #{mission.id}: {mission.objective}\n\n"
-        f"{rag_context[:1500]}\n\n"
-        f"Histórico da conversa:\n{history_block}\n\n"
-        f"Responda diretamente à última mensagem do usuário mantendo continuidade técnica e prática."
+    rag_context = build_rag_context(session, consulta_rag_chat(mission.objective, user_message), squad.id, limit=3)
+    system_prompt = (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"Você está conversando como {squad.leader} (squad {squad.name}). "
+        f"Assunto desta conversa (missão #{mission.id}): {mission.objective}\n"
+        "Responda à ÚLTIMA mensagem do usuário. Não repita respostas anteriores; se ele pedir algo novo, faça o novo. "
+        "Se ele pedir uma ação que você não pode executar (ex.: mandar para o Claude), diga em uma frase qual botão usar no painel."
     )
+    if rag_context:
+        system_prompt += f"\n\nReferências internas (use só se forem relevantes; não cite fontes sem relação):\n{rag_context[:1500]}"
 
     bus.publish("mind_thinking", squad.id, "orchestrator", f"{squad.leader} respondendo no chat da missão #{mission.id}...", mission_id=mission.id, stage="llm_inference")
     t0 = time.perf_counter()
@@ -334,31 +380,35 @@ async def chat_mission_record(
     async with _llm_lock:
         try:
             reply, used_provider = await generate(
-                SYSTEM_PROMPT,
-                prompt,
+                system_prompt,
+                user_message,
                 provider=mission.provider,
                 ollama_model=used_model,
+                history=history,
                 on_token=lambda tok: bus.publish("chat_token", squad.id, "orchestrator", tok, mission_id=mission.id, stage="llm_inference", meta={"token": tok}),
             )
             status = "completed"
         except LocalModelError as exc:
-            used_provider = "simulation"
-            status = "completed_simulated"
-            reply = f"Simulação (motivo: {exc}): resposta registrada para '{user_message}'."
+            used_provider = "error"
+            status = "failed"
+            reply = f"⚠️ Sem resposta: {exc}. Sua mensagem ficou salva — reenvie ou troque o modelo."
 
     duration_ms = int((time.perf_counter() - t0) * 1000)
     record_step(session, mission.id, role=squad.leader, title=f"{squad.leader} • {duration_ms}ms", output=reply, status=status)
 
-    mission.result = reply
-    mission.status = status
-    mission.mode = used_provider
+    if status == "completed":
+        # Só substitui a resposta da missão quando veio uma resposta real.
+        mission.result = reply
+        mission.status = status
+        mission.mode = used_provider
+        mission.error = None
     mission.updated_at = datetime.now(timezone.utc)
     session.add(mission)
     session.commit()
     session.refresh(mission)
 
-    if status == "completed" and used_provider != "simulation":
+    if status == "completed":
         learn_from_mission(session=session, mission_id=mission.id, squad_id=squad.id, objective=f"{mission.objective} | {user_message[:120]}", result_text=reply, origin="mission_chat")
-    record_event(session, "mission_chat", f"provider={used_provider}; duration_ms={duration_ms}", mission.id)
-    bus.publish("mind_completed", squad.id, "orchestrator", f"Resposta no chat da missão #{mission.id} ({duration_ms}ms)", mission_id=mission.id, stage="completed")
+    record_event(session, "mission_chat", f"provider={used_provider}; status={status}; duration_ms={duration_ms}", mission.id)
+    bus.publish("mind_completed", squad.id, "orchestrator", f"Resposta no chat da missão #{mission.id} ({duration_ms}ms)", mission_id=mission.id, stage="completed" if status == "completed" else "failed")
     return {"mission_id": mission.id, "status": status, "mode": used_provider, "duration_ms": duration_ms, "reply": reply}
