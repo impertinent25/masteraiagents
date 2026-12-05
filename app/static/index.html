@@ -1295,6 +1295,8 @@
       }
       const mod = document.getElementById("m-ollama-model")?.value || null;
       await apiPost(`/missions/${id}/chat`, { message: msg, ollama_model: mod });
+      const exec = document.getElementById("m-executor")?.value || "master_ai";
+      if (exec !== "master_ai") { await dispatchMission(id, exec); }
       await openMissionModal(id, false);
     }
     async function openMissionModal(id, streamingNow = false) {

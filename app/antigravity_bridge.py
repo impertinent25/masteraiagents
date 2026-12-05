@@ -192,7 +192,11 @@ def dispatch_mission_handoff(
     handoff_file.write_text(prompt_text, encoding="utf-8")
 
     launched = False
-    detail = f"Handoff salvo em {handoff_file.name}"
+    detail = (
+        f"Enviado para a caixa de entrada do Claude ({handoff_file.name})."
+        if target == "claude"
+        else f"Handoff salvo em {handoff_file.name}"
+    )
 
     if launch:
         try:
@@ -210,7 +214,10 @@ def dispatch_mission_handoff(
                 launched = True
                 detail = f"Claude CLI iniciado em {workspace}"
             else:
-                detail = f"Claude CLI não encontrado no PATH; prompt salvo em {handoff_file.name} para colar no Claude."
+                detail = (
+                    f"Enviado para a caixa de entrada do Claude ({handoff_file.name}). "
+                    "No app do Claude, peça: \"pegue os handoffs do MASTER AI\"."
+                )
 
     return {
         "target": target,

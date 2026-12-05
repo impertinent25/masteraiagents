@@ -742,18 +742,36 @@ async def dispatch_mission(mission_id: int, payload: DispatchRequest, session: S
     mission.target_executor = payload.target
     session.add(mission)
     session.commit()
+    plan_result = mission.result or ""
+    from .db import MissionStep
+    user_msgs = session.exec(
+        select(MissionStep)
+        .where(MissionStep.mission_id == mission.id, MissionStep.role == "user")
+        .order_by(MissionStep.id.desc())
+        .limit(3)
+    ).all()
+    if user_msgs:
+        conversa = "\n".join(f"- {s.output}" for s in reversed(user_msgs) if s.output)
+        plan_result = f"### Últimas mensagens do Hagy no chat da missão\n{conversa}\n\n### Resposta mais recente do squad\n{plan_result}"
     handoff = dispatch_mission_handoff(
         mission_id=mission.id,
         objective=mission.objective,
         squad_name=squad.name,
         squad_leader=squad.leader,
-        plan_result=mission.result or "",
+        plan_result=plan_result,
         target=payload.target,
         launch=payload.launch,
     )
     record_event(session, "mission_dispatched", f"target={payload.target}; launched={handoff['launched']}", mission.id)
     bus.publish("mind_routing", squad.id, payload.target, handoff["detail"], mission_id=mission.id, stage="completed")
     return handoff
+
+
+@app.get("/handoffs/pending", tags=["Antigravity & Segundo Cérebro"], summary="Caixa de entrada do Claude: handoffs ainda não concluídos")
+def pending_handoffs(session: Session = Depends(get_session)):
+    from .db import list_pending_claude_handoffs
+    pending = list_pending_claude_handoffs(session)
+    return {"count": len(pending), "pending": pending}
 
 
 class HandoffCompleteRequest(BaseModel):

@@ -157,3 +157,31 @@ def get_next_eligible_mission(session: Session) -> Optional[Mission]:
         if parent and parent.status in DONE_STATUSES:
             return m
     return None
+
+
+def list_pending_claude_handoffs(session: Session) -> list[dict]:
+    """Missões enviadas ao Claude (handoff salvo) que o Claude ainda não concluiu."""
+    from . import antigravity_bridge
+
+    handoffs_dir = antigravity_bridge.DELIVERABLES_DIR / "handoffs"
+    rows = session.exec(
+        select(Mission).where(Mission.target_executor == "claude").order_by(Mission.updated_at.desc())
+    ).all()
+    out: list[dict] = []
+    for m in rows:
+        if m.mode == "claude":
+            continue
+        f = handoffs_dir / f"handoff_mission_{m.id}_claude.md"
+        if not f.exists():
+            continue
+        out.append(
+            {
+                "mission_id": m.id,
+                "objective": m.objective[:300],
+                "squad_id": m.squad_id,
+                "status": m.status,
+                "handoff_file": f"deliverables/handoffs/{f.name}",
+                "updated_at": m.updated_at.isoformat() if m.updated_at else None,
+            }
+        )
+    return out

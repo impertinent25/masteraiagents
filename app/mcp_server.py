@@ -99,6 +99,11 @@ MCP_TOOLS = [
         },
     },
     {
+        "name": "master_ai_list_pending_handoffs",
+        "description": "Caixa de entrada do Claude: lista as missões que o MASTER AI enviou para o Claude e que ainda não foram concluídas (registre a conclusão com master_ai_complete_handoff).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "master_ai_learn_from_claude",
         "description": "Faz o MASTER AI aprender agora com o que foi feito no Claude: ingere no RAG as notas novas ou alteradas do Claude no Obsidian (C04 Claude Obsidian e notas com origem: claude).",
         "inputSchema": {"type": "object", "properties": {}},
@@ -110,6 +115,12 @@ async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> d
     args = arguments or {}
     if name == "master_ai_list_squads":
         return {"squads": public_squads()}
+
+    if name == "master_ai_list_pending_handoffs":
+        from .db import list_pending_claude_handoffs
+        with Session(db_module.engine) as session:
+            pending = list_pending_claude_handoffs(session)
+        return {"count": len(pending), "pending": pending}
 
     if name == "master_ai_learn_from_claude":
         from .claude_sync import sync_claude_notes
