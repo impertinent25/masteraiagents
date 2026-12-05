@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -146,7 +147,7 @@ def build_antigravity_context(objective: str) -> str:
     return "[Contexto Antigravity]\n" + "\n".join(matched_lines)
 
 
-ANTIGRAVITY_EXE = Path(r"C:\Users\imper\AppData\Local\Programs\antigravity\Antigravity.exe")
+ANTIGRAVITY_EXE = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "antigravity" / "Antigravity.exe"
 DELIVERABLES_DIR = Path(__file__).resolve().parent.parent / "deliverables"
 
 

@@ -1,36 +1,45 @@
-# MASTER AI — MVP local
+# MASTER AI
 
-MVP inicial: API FastAPI, 12 squads, roteamento determinístico, persistência SQLite, auditoria e integração opcional com Ollama.
+Orquestrador de IA que roda inteiro no seu computador: um chat com 12 squads especializados,
+modelo local pelo Ollama, memória com fontes citadas e aprendizado contínuo com as notas do Obsidian.
 
-## Limites desta versão
-Ainda não inclui LangGraph, PostgreSQL/pgvector, Redis, RAG, MCP, painel web ou execução de ferramentas externas. Não é uma instalação de produção.
+**Guia completo (instalar, usar, aprimorar):** [docs/GUIA_MASTER_AI.pdf](docs/GUIA_MASTER_AI.pdf) · [versão em texto](docs/GUIA_MASTER_AI.md)
 
-## Instalação
-Requer Python 3.11+.
-```bash
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\\Scripts\\activate
-pip install -r requirements.txt
-cp .env.example .env
-uvicorn app.main:app --reload
-```
-Abra http://127.0.0.1:8000/docs.
+## Começar rápido (Windows)
 
-## Modelo local
-Instale Ollama e execute:
-```bash
-ollama pull qwen2.5:7b
-ollama serve
-```
-Ajuste `OLLAMA_MODEL` em `.env`. Sem Ollama, o MVP pode responder em modo simulado, claramente identificado.
+1. Instale o [Python 3.11+](https://www.python.org/downloads/) (marque "Add python.exe to PATH") e o [Ollama](https://ollama.com/download).
+2. Dê dois cliques em `instalar_master_ai.bat`. Ele cria o ambiente, instala tudo, baixa o modelo `qwen2.5:7b`, roda os testes e abre o painel.
+3. O painel abre em http://127.0.0.1:8000/. Nas próximas vezes, use `iniciar_master_ai.bat`.
+4. Com o painel ligado, encha a memória: `.venv\Scripts\python.exe scripts\popular_conhecimento.py`.
 
-## API
-- `GET /health`
-- `GET /squads`
-- `POST /missions` com `{"objective":"...","risk":"low"}`
-- `GET /missions`
-- `GET /missions/{id}`
-- `POST /missions/{id}/run`
+Linux e Mac: veja a seção 9 do guia.
+
+## O que tem aqui
+
+| Parte | Onde |
+|---|---|
+| API (FastAPI) e rotas | `app/main.py` — documentação em http://127.0.0.1:8000/docs |
+| Orquestrador, chat e revisão | `app/orchestrator.py` |
+| 12 squads e roteamento | `app/squads.py` |
+| Memória e busca com fontes (SQLite FTS5) | `app/memory.py` |
+| Leitura do Obsidian (a cada 2 min) | `app/claude_sync.py` |
+| Painel Núcleo | `app/static/index.html` |
+| Servidor MCP (10 ferramentas) | `app/mcp_server.py` — `python -m app.mcp_server` |
+| Testes (33) | `tests/` — `python -m pytest -q` |
+
+## Configuração
+
+Copie `.env.example` para `.env` (o instalador faz isso). As linhas principais:
+
+- `OLLAMA_MODEL` — modelo padrão. Em máquina forte, teste `qwen2.5:14b` ou `qwen2.5:32b`.
+- `OLLAMA_TIMEOUT_SECONDS` — tempo limite de cada resposta.
+- `OBSIDIAN_VAULT` — pasta do cofre do Obsidian, para o MASTER AI aprender com as notas.
+
+## Contribuir
+
+Faça um fork, crie um ramo por melhoria, rode os testes e abra um Pull Request. Ideias de primeiras melhorias estão na seção 7 do guia.
 
 ## Segurança
-Não exponha a API à internet. Não habilite shell irrestrito. Escrita em arquivos, execução de comandos, deploy, exclusão, uso de credenciais e publicação externa precisam de allowlists, sandbox, logs e aprovação humana.
+
+O servidor só aceita acesso da própria máquina, em `127.0.0.1:8000`. Não exponha essa porta à internet.
+Nunca compartilhe o `.env` (pode ter chaves de API) nem o `master_ai.db` (guarda as suas conversas e notas).

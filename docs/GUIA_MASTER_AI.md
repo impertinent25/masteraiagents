@@ -1,0 +1,173 @@
+# MASTER AI — Guia para instalar, usar e aprimorar
+
+Versão 2.6 · 05/12/2026 · https://github.com/impertinent25/masteraiagents
+
+> Este arquivo e o `GUIA_MASTER_AI.pdf` saem do mesmo conteúdo.
+
+## 1. O que é o MASTER AI
+
+O MASTER AI é um orquestrador de inteligência artificial que roda inteiro no seu computador. Você escreve um pedido num chat e ele escolhe, entre 12 equipes especializadas (os squads), a que mais entende do assunto. Essa equipe responde usando um modelo de linguagem local, servido pelo Ollama, e consulta a memória do sistema antes de responder.
+
+Nada sai da máquina: o modelo, o banco de dados e a memória ficam no seu PC. Por isso uma máquina mais forte faz diferença direta: dá para usar modelos maiores, que respondem melhor, e com menos espera.
+
+### O que ele faz
+
+- **Chat com squads:** cada pergunta vira uma missão, encaminhada ao squad certo pelo assunto.
+- **Memória com fontes:** busca em artigos científicos, notas do Obsidian e missões passadas, e cita a fonte usada no formato [Fonte #id].
+- **Aprende com o Obsidian:** lê as notas do cofre a cada 2 minutos. Nota nova entra, nota editada atualiza e nota apagada é esquecida.
+- **Cadeia de 3 etapas:** quebra um pedido grande em diagnóstico, plano e validação, o que ajuda modelos pequenos (7B).
+- **Revisão cruzada:** outro squad revisa a resposta antes de ela virar conhecimento validado.
+- **Segurança:** pedidos de risco alto ou crítico ficam parados até alguém aprovar.
+- **Painel Núcleo:** chat no estilo ChatGPT com um cérebro 3D no centro; os agentes aparecem como cubos menores que alimentam o cérebro enquanto trabalham.
+- **API e MCP:** tudo o que o painel faz também está na API (página /docs) e num servidor MCP.
+
+### Os 12 squads
+
+| Squad | Cuida de |
+|---|---|
+| Fundamentos de IA e LLMs | modelos, embeddings, redes neurais, modelos locais |
+| APIs de IA e Prompt Engineering | prompts, APIs generativas |
+| MCP e Integrações | protocolo MCP, conectores |
+| Agentes Autônomos e Multiagentes | orquestração de agentes |
+| UX/UI com IA | interfaces, experiência do usuário |
+| DevOps e AIOps | operação, confiabilidade, deploy |
+| Gestão de Projetos | planejamento, roadmap |
+| Arquitetura de Sistemas com IA | desenho de sistemas |
+| Dados, RAG e Fine-tuning | dados, busca com fontes, ajuste de modelos |
+| Segurança e Governança | riscos, políticas, proteção |
+| Produto e Micro-SaaS | produto, negócio |
+| Pesquisa Técnica e Carreira | pesquisa, documentação |
+
+## 2. O que precisa ter na máquina
+
+| Item | Para quê | Onde baixar |
+|---|---|---|
+| Windows 10 ou 11 | os scripts .bat são para Windows (Linux e Mac: veja a seção 9) | — |
+| Python 3.11 ou mais novo | roda o servidor | python.org/downloads (marque “Add python.exe to PATH”) |
+| Ollama | roda o modelo de IA local | ollama.com/download |
+| Git (opcional) | baixar e mandar melhorias pelo GitHub | git-scm.com |
+| Obsidian (opcional) | para ele aprender com as suas notas | obsidian.md |
+
+### Qual modelo usar
+
+O padrão é o qwen2.5:7b, que roda em máquina modesta. Numa máquina forte, vale testar um maior. Os tamanhos abaixo são aproximados e servem de ponto de partida.
+
+| Modelo no Ollama | Download | Máquina sugerida |
+|---|---|---|
+| qwen2.5:7b (padrão) | ≈ 4,7 GB | 16 GB de RAM ou GPU com 8 GB |
+| qwen2.5:14b | ≈ 9 GB | 32 GB de RAM ou GPU com 12–16 GB |
+| qwen2.5:32b | ≈ 20 GB | GPU com 24 GB ou 64 GB de RAM |
+| qwen2.5-coder:14b | ≈ 9 GB | para pedidos de código |
+
+Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linha `OLLAMA_MODEL` no arquivo `.env` e reinicie. O painel também deixa escolher o modelo por pedido.
+
+## 3. Instalar
+
+1. **Baixe o projeto.** Pelo zip: extraia numa pasta sem acento no caminho, se possível (ex.: C:\MASTER_AI). Pelo Git: `git clone https://github.com/impertinent25/masteraiagents`.
+2. **Instale o Python e o Ollama** (seção 2) e abra o Ollama uma vez para ele ficar rodando.
+3. **Dê dois cliques em instalar_master_ai.bat.** Ele confere o Python, cria o ambiente .venv, instala as dependências, cria o .env, baixa o modelo qwen2.5:7b, roda os 33 testes e abre o painel.
+4. **O painel abre em http://127.0.0.1:8000/**. Nas próximas vezes, use só iniciar_master_ai.bat.
+5. **Encha a memória** (a instalação nova começa vazia): com o painel ligado, rode `.venv\Scripts\python.exe scripts\popular_conhecimento.py`. Ele busca artigos no arXiv e no OpenAlex para os 12 squads (até 20 por squad em cada rodada; use --rodadas 3 para mais).
+
+> O banco master_ai.db não vem no projeto de propósito: ele guarda as conversas e as notas pessoais de quem usa. Cada instalação cria o seu.
+
+## 4. Usar o painel
+
+- **Escreva no chat** e envie. O cérebro do centro mostra qual squad pegou o pedido, e a resposta chega aos poucos (streaming).
+- **Conversa interna:** os passos que os agentes trocaram ficam num bloco recolhível junto da resposta.
+- **Modelo:** escolha por pedido. “padrão” usa o que está no .env.
+- **Executor:** master_ai responde aqui mesmo. claude e antigravity preparam um pacote de tarefa (handoff) para outra ferramenta; na máquina de outra pessoa, deixe em master_ai.
+- **Cadeia 3x:** liga a quebra do pedido em 3 etapas. Começa desligada; com modelo grande, quase nunca é necessária.
+- **Resposta simulada:** se o Ollama estiver fechado, o MASTER AI avisa em vermelho que a resposta é simulada. Abra o Ollama e reenvie.
+- **Entregáveis:** cada missão concluída grava um arquivo em deliverables/.
+
+### Dicas de uso
+
+- Peça uma coisa por vez e diga o formato: “em 5 tópicos”, “com exemplo de código”.
+- Para saber de onde veio a resposta, peça “cite a fonte”.
+- Se ele não souber, o certo é dizer “não sei”. Quando inventar, isso é um bug útil para anotar.
+
+## 5. Memória e Obsidian
+
+Toda resposta é montada com três fontes, nesta ordem: a base de conhecimento (artigos e notas), a busca ao vivo no Obsidian e as memórias do squad (missões anteriores e procedimentos aprovados).
+
+- **Para ligar o seu Obsidian:** no .env, descomente `OBSIDIAN_VAULT=` e coloque a pasta do seu cofre. Reinicie. Em até 2 minutos as notas entram.
+- **O que ele ignora:** índices, modelos de nota, desenhos do Excalidraw e os registros que o próprio MASTER AI escreve (para não aprender com o próprio eco).
+- **Para conferir:** abra http://127.0.0.1:8000/learning/claude-status — mostra quantas notas entraram e quando foi a última leitura.
+- **Aprendizado automático:** o que o modelo responde em missões fica guardado, mas só vale como conhecimento validado depois de uma revisão cruzada aprovar.
+
+## 6. API, MCP e testes
+
+- **API:** http://127.0.0.1:8000/docs lista todas as rotas em português, com botão para testar.
+- **MCP:** o servidor MCP roda com `.venv\Scripts\python.exe -m app.mcp_server` dentro da pasta do projeto. Ele expõe 10 ferramentas (criar e rodar missão, buscar conhecimento, status do sistema, handoffs e aprender com o Obsidian).
+- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 33 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
+
+## 7. Como aprimorar e mandar de volta
+
+O código está no GitHub e é público: https://github.com/impertinent25/masteraiagents.
+
+### Pelo GitHub (recomendado)
+
+1. Na página do repositório, clique em **Fork** para ter a sua cópia.
+2. Clone o seu fork, crie um ramo para cada melhoria: `git checkout -b melhoria-modelo-14b`.
+3. Faça a mudança, rode os testes e escreva um teste novo para o que mudou.
+4. Envie o ramo para o seu fork e abra um **Pull Request** para o repositório do Hagy, contando o que mudou e como testou.
+
+### Sem GitHub
+
+Compacte a pasta do projeto **sem** .venv, .env, master_ai.db (e os arquivos -wal e -shm), backups/ e deliverables/, e mande o zip para o Hagy com um texto curto do que mudou.
+
+### Boas primeiras melhorias
+
+| Ideia | Por que vale |
+|---|---|
+| Comparar modelos (7b, 14b, 32b) nas mesmas perguntas | mostra quanto a máquina forte melhora a qualidade e o tempo |
+| Deixar o tamanho de contexto (num_ctx) configurável no .env | hoje é fixo em 4096 em app/llm.py; modelos maiores aguentam mais |
+| Busca por significado (embeddings) além da busca por palavras | a memória hoje acha por palavras (SQLite FTS5) |
+| Testes que rodam com o Ollama de verdade | os testes atuais usam um modelo falso |
+| Scripts de instalação para Linux e Mac | hoje só existem os .bat do Windows |
+
+## 8. Problemas comuns
+
+| O que aparece | O que fazer |
+|---|---|
+| “Host não autorizado” | abra pelo endereço http://127.0.0.1:8000/. Outra porta ou outro nome é bloqueado de propósito. |
+| Resposta marcada como simulada | o Ollama está fechado ou o modelo não foi baixado. Abra o Ollama e rode ollama pull do modelo. |
+| Demora e erro de tempo limite | modelo grande demais para a máquina. Use um menor ou aumente OLLAMA_TIMEOUT_SECONDS no .env. |
+| Painel não abre | rode iniciar_master_ai.bat de novo; se a janela fechar, rode instalar_master_ai.bat e veja o erro. |
+| Memória vazia, respostas sem fonte | rode scripts\popular_conhecimento.py com o painel ligado. |
+
+### Segurança
+
+O MASTER AI só aceita acesso da própria máquina, na porta 8000. Não abra essa porta para a internet. Nunca mande o arquivo .env para ninguém (ele pode ter chaves de API) nem o master_ai.db (tem as suas conversas).
+
+## 9. Linux e Mac (manual)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt pytest
+cp .env.example .env
+ollama pull qwen2.5:7b
+python -m pytest -q
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Depois abra http://127.0.0.1:8000/ no navegador.
+
+## 10. Onde fica cada coisa
+
+| Pasta ou arquivo | O que tem |
+|---|---|
+| app/main.py | API e rotas |
+| app/orchestrator.py | monta o contexto, chama o modelo, chat e revisão |
+| app/squads.py | os 12 squads e o roteamento por assunto |
+| app/memory.py | base de conhecimento, busca e trechos das fontes |
+| app/claude_sync.py | leitura do Obsidian |
+| app/learning_engine.py | aprendizado com as missões |
+| app/llm.py | conexão com o Ollama e provedores externos |
+| app/static/index.html | o painel Núcleo |
+| app/mcp_server.py | servidor MCP |
+| subagents/ | os perfis dos 183 subagentes usados como contexto |
+| tests/ | os 33 testes |
+| scripts/ | popular a memória e limpar testes |
