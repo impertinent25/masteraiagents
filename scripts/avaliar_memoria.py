@@ -46,7 +46,7 @@ SAIDA = RAIZ / "deliverables"
 PALAVRAS_COMUNS = set("""para pelo pela como mais menos quando onde porque entre sobre desde ainda agora antes depois cada
 todo toda todos todas ficou ficam fica foram sendo isso esse essa este esta aquele muito outra outro outros outras mesma
 mesmo nosso nossa seus suas projeto stack claude hagy obsidian master nota notas""".split())
-NAO_SEI = ("não sei", "nao sei", "não encontrei", "nao encontrei", "não sabe", "não tenho essa informação",
+NAO_SEI = ("não sei", "nao sei", "não encontrei", "nao encontrei", "não encontrou", "nao encontrou", "não sabe", "não tenho essa informação",
            "não tenho informaç", "não tenho dados", "não há informaç", "não está documentad", "não consta",
            "não possuo", "não está nas")
 

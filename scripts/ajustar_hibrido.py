@@ -29,10 +29,10 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 
 # v2.9: rrf_k e limiar quase não mudaram nada (06/12); o que pesa é quanto o significado entra.
 GRADE = {
-    "rrf_k": [30, 60],
+    "rrf_k": [30],
     "limiar_hibrido": [0.35],
-    "vetor_relativo": [0.75, 0.85],
-    "peso_vetor": [0.25, 0.4, 0.55, 0.7, 1.0],
+    "vetor_relativo": [0.65, 0.75, 0.85],
+    "peso_vetor": [0.1, 0.18, 0.25, 0.4],
 }
 
 

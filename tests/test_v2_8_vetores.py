@@ -89,7 +89,9 @@ def test_vetor_de_item_apagado_sai(banco):
 def test_significado_acha_o_que_palavra_nao_acha(banco):
     s, ids = banco
     vetores.indexar_pendentes(s)
-    pergunta = "Qual é a placa de vídeo do PC do Hagy?"
+    # (v2.9.1: "placa de vídeo" agora entra no glossário da busca por palavras; aqui fica uma
+    # pergunta que só o significado liga à nota)
+    pergunta = "Quanta vram tem o computador?"
     so_palavras = [h["id"] for h in search_knowledge(s, pergunta, limit=3, modo="palavras")]
     assert ids["hw"] not in so_palavras
     hibrida = search_knowledge(s, pergunta, limit=3)

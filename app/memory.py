@@ -180,6 +180,33 @@ TRECHO_CHARS = 700
 RELEVANCIA_MINIMA = 0.3
 
 
+# Glossário PT -> termos técnicos que as notas usam (v2.9.1). A busca por palavras não liga
+# "placa de vídeo" a "RX 580" nem "configuração" a "mcp_config.json"; a busca por significado
+# também errou essas duas no PC (06/12). Chave sem acento, casada como expressão inteira.
+GLOSSARIO = {
+    "placa de video": ("gpu", "vram", "rx", "rtx", "radeon", "geforce"),
+    "placa grafica": ("gpu", "vram", "rx", "rtx", "radeon", "geforce"),
+    "processador": ("cpu", "ryzen", "intel"),
+    "memoria ram": ("ram",),
+    "configuracao": ("config", "settings"),
+    "configuracoes": ("config", "settings"),
+    "repositorio": ("repo", "github"),
+    "banco de dados": ("sqlite", "database", "db"),
+    "senha": ("password", "token"),
+    "atalho": ("shortcut", "hotkey"),
+    "modelo de linguagem": ("llm",),
+    "inteligencia artificial": ("ia", "ai", "llm"),
+}
+_GLOSSARIO_RE = [(re.compile(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])"), v) for k, v in GLOSSARIO.items()]
+
+
+def _sem_acento(t: str) -> str:
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", (t or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
 def termos_de_busca(query: str, max_termos: int = 12) -> list[str]:
     vistos: list[str] = []
     for tok in re.findall(r"[0-9A-Za-zÀ-ÿ_]{2,}", query.lower()):
@@ -188,7 +215,13 @@ def termos_de_busca(query: str, max_termos: int = 12) -> list[str]:
         vistos.append(tok)
     # termos mais longos primeiro: costumam ser os mais específicos
     vistos.sort(key=lambda t: -len(t))
-    return vistos[:max_termos]
+    vistos = vistos[:max_termos]
+    # glossário: os termos técnicos entram depois, sem tirar nenhum termo da pergunta
+    q = _sem_acento(query)
+    for rx, extras in _GLOSSARIO_RE:
+        if rx.search(q):
+            vistos += [e for e in extras if e not in vistos]
+    return vistos
 
 
 def _trecho_sem_cabecalho(content: str, limite: int = 350) -> str:
@@ -260,15 +293,17 @@ def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS
 
 # Fusão da busca por palavras com a busca por significado (RRF: soma 1/(K + posição) das
 # duas listas). Quem aparece bem nas duas sobe; quem só aparece numa, entra mais abaixo.
-RRF_K = 60
+RRF_K = 30
 LIMIAR_HIBRIDO = 0.35
 # Da busca por significado só entram itens com similaridade >= VETOR_RELATIVO x a do melhor
 # (a fusão por posição sozinha deixava o 2º colocado entrar quase tão forte quanto o 1º,
 # mesmo sem nada a ver com a pergunta).
-VETOR_RELATIVO = 0.85
+VETOR_RELATIVO = 0.75
 # Peso da lista por significado na fusão (palavras = 1). Abaixo de 1 o significado entra
 # mais para achar o que as palavras não acham do que para reordenar o que elas já acham.
-PESO_VETOR = 1.0
+# Ajuste medido no PC (06/12, 207 perguntas, scripts/ajustar_hibrido.py): peso 0.25,
+# corte 0.75 e RRF_K 30 foram os melhores; rrf_k e limiar quase não mudaram nada.
+PESO_VETOR = 0.25
 ultima_falha_vetorial: Optional[str] = None
 
 
