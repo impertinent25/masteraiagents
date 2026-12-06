@@ -219,7 +219,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "2.8.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "2.9.0"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
@@ -324,6 +324,37 @@ def approve_mission(mission_id: int, payload: Optional[ApprovalRequest] = None, 
     record_event(session, "mission_approved", note, mission.id)
     session.refresh(mission)
     return mission
+
+
+class FeedbackRequest(BaseModel):
+    voto: str = Field(..., description="bom (👍: vira conhecimento validado para todos os squads) ou ruim (👎: esquece o que a missão ensinou)")
+    nota: Optional[str] = Field(default=None, max_length=500)
+
+
+@app.post("/missions/{mission_id}/feedback", tags=["Squads & Missões"], summary="👍/👎 do Hagy: valida ou descarta o que a missão ensinou")
+def mission_feedback(mission_id: int, payload: FeedbackRequest, session: Session = Depends(get_session)):
+    from .learning_engine import descartar_aprendizado_missao, learn_from_mission as _aprender, promote_mission_learning
+
+    voto = (payload.voto or "").strip().lower()
+    if voto not in ("bom", "ruim"):
+        raise HTTPException(422, "voto deve ser 'bom' ou 'ruim'")
+    mission = get_mission(session, mission_id)
+    if not mission:
+        raise HTTPException(404, "Missão não encontrada")
+    nota = (payload.nota or "").strip()
+    record_event(session, f"feedback_{voto}", f"voto={voto}" + (f"; nota={nota}" if nota else ""), mission.id)
+    if voto == "ruim":
+        n = descartar_aprendizado_missao(session, mission.id)
+        return {"mission_id": mission.id, "voto": voto, "descartados": n,
+                "mensagem": "Esquecido: o que essa missão ensinou saiu da memória." if n else "Nada a esquecer: essa missão não tinha gerado aprendizado."}
+    n = promote_mission_learning(session, mission.id)
+    if not n and mission.result:
+        # 👎 antes e 👍 agora, ou resposta que ainda não tinha virado aprendizado: aprende de novo
+        _aprender(session=session, mission_id=mission.id, squad_id=mission.squad_id,
+                  objective=mission.objective, result_text=mission.result, origin="mission_feedback")
+        n = promote_mission_learning(session, mission.id)
+    return {"mission_id": mission.id, "voto": voto, "validados": n,
+            "mensagem": "Aprendido: agora vale para todos os squads." if n else "Registrado, mas a resposta é curta ou genérica demais para virar aprendizado."}
 
 
 @app.post("/missions/{mission_id}/review", tags=["Squads & Missões"], summary="Executa revisão cruzada por outro squad")

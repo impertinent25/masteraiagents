@@ -37,7 +37,7 @@ def main() -> int:
                 return 0
             total += r["indexados"]
             if r["indexados"]:
-                print(f"[vetores] {total} feitos, faltam {r['faltam']} ({time.time() - t0:.0f}s)")
+                print(f"[vetores] {total} feitos, faltam {r['faltam']} ({time.time() - t0:.0f}s)", flush=True)
             if not r.get("faltam"):
                 break
         st = vetores.status(s)

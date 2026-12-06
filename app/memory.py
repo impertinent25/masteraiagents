@@ -214,13 +214,17 @@ def _peso_termo(raiz: str, corpo_baixo: str) -> float:
     return (4.0 if codigo else 1.0) / (1 + vezes)
 
 
-def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS) -> str:
+def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS, foco: Optional[int] = None) -> str:
     """Trecho do corpo (sem cabeçalho) que cobre o máximo de termos da pergunta.
 
     Antes (v2.6) centrava no termo "mais específico" e dava prioridade a qualquer
     número: na pergunta sobre a lore das "12 Casas" o trecho caiu numa data
     (2026-12-06) e a lista de magias ficou de fora. Agora cada janela possível é
-    pontuada pelos termos diferentes que ela contém, pesados pela raridade."""
+    pontuada pelos termos diferentes que ela contém, pesados pela raridade.
+
+    foco (v2.9): começo do pedaço que a busca por significado achou. Entra como janela
+    candidata e desempata: sem nenhuma palavra da pergunta na nota ("placa de vídeo" numa
+    nota que só diz "RX 580"), o trecho é esse pedaço, e não o começo da nota."""
     corpo = _trecho_sem_cabecalho(content, 60000)
     if not corpo:
         return ""
@@ -228,10 +232,12 @@ def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS
         return corpo
     baixo = corpo.lower()
     raizes = list(dict.fromkeys(r for r in (_raiz(t) for t in termos) if r and r in baixo))
-    if not raizes:
+    if foco is not None:
+        foco = max(0, min(int(foco), len(corpo) - 1))
+    if not raizes and not foco:
         return corpo[:limite]
     pesos = {r: _peso_termo(r, baixo) for r in raizes}
-    inicios = {0}
+    inicios = {0} | ({foco} if foco is not None else set())
     for r in raizes:
         for k, m in enumerate(re.finditer(re.escape(r), baixo)):
             if k >= 40:
@@ -242,7 +248,8 @@ def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS
         janela = baixo[i:i + limite]
         return sum(p for r, p in pesos.items() if r in janela)
 
-    inicio = max(sorted(inicios), key=lambda i: (nota(i), -i))
+    desempate = (lambda i: -abs(i - foco)) if foco is not None else (lambda i: -i)
+    inicio = max(sorted(inicios), key=lambda i: (nota(i), desempate(i)))
     # começa numa fronteira de palavra
     if inicio > 0:
         esp = corpo.rfind(" ", 0, inicio)
@@ -262,13 +269,14 @@ VETOR_RELATIVO = 0.85
 ultima_falha_vetorial: Optional[str] = None
 
 
-def _busca_vetorial_segura(session: Session, query: str, k: int) -> list[tuple[int, float]]:
-    """Busca por significado; qualquer problema (Ollama fora, modelo ausente) vira lista vazia."""
+def _busca_vetorial_segura(session: Session, query: str, k: int) -> list[tuple[int, float, int]]:
+    """Busca por significado: [(item_id, similaridade, início do melhor pedaço)].
+    Qualquer problema (Ollama fora, modelo ausente) vira lista vazia."""
     global ultima_falha_vetorial
     try:
-        from .vetores import busca_vetorial
+        from .vetores import busca_vetorial_partes
 
-        res = busca_vetorial(session, query, k=k)
+        res = busca_vetorial_partes(session, query, k=k)
         ultima_falha_vetorial = None
         return res
     except Exception as exc:
@@ -308,13 +316,14 @@ def search_knowledge(
     vetoriais = _busca_vetorial_segura(session, query, max(limit * 8, 40)) if modo in ("auto", "hibrido") else []
     if vetoriais:
         corte = vetoriais[0][1] * (VETOR_RELATIVO if vetor_relativo is None else vetor_relativo)
-        vetoriais = [(iid, sim) for iid, sim in vetoriais if sim >= corte]
+        vetoriais = [v for v in vetoriais if v[1] >= corte]
+    focos = {v[0]: v[2] for v in vetoriais}
 
     items: list[tuple[KnowledgeItem, str]] = []
     if vetoriais:
         k = rrf_k or RRF_K
         rank_p = {iid: i for i, (iid, _, _) in enumerate(candidatos)}
-        rank_v = {iid: i for i, (iid, _) in enumerate(vetoriais)}
+        rank_v = {v[0]: i for i, v in enumerate(vetoriais)}
         trechos = {iid: t for iid, _, t in candidatos}
         ids = list(dict.fromkeys([c[0] for c in candidatos] + [v[0] for v in vetoriais]))
         by_id = {it.id: it for it in session.exec(select(KnowledgeItem).where(KnowledgeItem.id.in_(ids))).all()}
@@ -356,7 +365,7 @@ def search_knowledge(
             break
 
     def _snip(it: KnowledgeItem, trecho: str) -> str:
-        return trecho_relevante(it.content, termos)
+        return trecho_relevante(it.content, termos, foco=focos.get(it.id))
 
     return [
         {

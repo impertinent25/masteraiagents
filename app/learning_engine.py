@@ -198,6 +198,8 @@ def learn_from_mission(
         return None
     if TESTE_RE.match(objective or ""):
         return None
+    if ultimo_feedback(session, mission_id) == "ruim":
+        return None
     key_lines = _linhas_aprendidas(result_text, max_items=4)
     if not key_lines:
         return None
@@ -229,6 +231,9 @@ def learn_from_mission(
         item.tags = f"auto_learning,{squad_id},{origin}"
         if confiavel:
             item.validated, item.scope, item.confidence = True, "collective", 0.85
+        else:
+            # o 👍 valeu para o texto de antes; o que a conversa trouxe depois volta a esperar validação
+            item.validated, item.scope, item.confidence = False, "squad", 0.6
         session.add(item)
         session.commit()
         session.refresh(item)
@@ -262,5 +267,40 @@ def promote_mission_learning(session: Session, mission_id: int) -> int:
     for it in itens:
         it.validated, it.scope, it.confidence = True, "collective", 0.85
         session.add(it)
+    session.commit()
+    return len(itens)
+
+
+FEEDBACK_EVENTOS = {"feedback_bom": "bom", "feedback_ruim": "ruim"}
+
+
+def ultimo_feedback(session: Session, mission_id: int) -> Optional[str]:
+    """Último voto do Hagy na missão (👍 = "bom", 👎 = "ruim"), guardado na trilha de auditoria."""
+    from .db import AuditEvent
+
+    ev = session.exec(
+        select(AuditEvent)
+        .where(AuditEvent.mission_id == mission_id, AuditEvent.event_type.in_(list(FEEDBACK_EVENTOS)))
+        .order_by(AuditEvent.id.desc())
+    ).first()
+    return FEEDBACK_EVENTOS.get(ev.event_type) if ev else None
+
+
+def descartar_aprendizado_missao(session: Session, mission_id: int) -> int:
+    """👎: tira da memória o que a missão ensinou (item, busca por palavras e insight).
+
+    O vetor do item some sozinho: o indexador apaga vetores de itens que não existem mais.
+    """
+    from sqlalchemy import text
+
+    prefixo = f"Aprendizado Missão #{mission_id}:"
+    itens = session.exec(
+        select(KnowledgeItem).where(KnowledgeItem.source_type == "mission_learning", KnowledgeItem.title.startswith(prefixo))
+    ).all()
+    for it in itens:
+        session.connection().execute(text("DELETE FROM knowledge_fts WHERE item_id = :id"), {"id": it.id})
+        session.delete(it)
+    for ins in session.exec(select(LearnedInsight).where(LearnedInsight.title.startswith(prefixo))).all():
+        session.delete(ins)
     session.commit()
     return len(itens)

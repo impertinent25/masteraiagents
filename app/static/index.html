@@ -148,6 +148,10 @@ main.centro.conversa .sugs{display:none}
 .acoes button,.acoes a{border:1px solid var(--line);margin-left:-1px;background:transparent;color:var(--vio2);font-size:12px;padding:4px 8px;text-decoration:none}
 .acoes button:hover,.acoes a:hover{background:var(--vio);color:var(--bg);border-color:var(--vio)}
 .acoes button.forte{color:var(--err2)}
+.acoes button.on{background:var(--vio);color:var(--bg);border-color:var(--vio)}
+.acoes button.on.ruim{background:var(--err2);border-color:var(--err2)}
+.selo.apr{background:var(--vio);color:var(--bg)}
+.selo.esq{background:var(--err2);color:var(--bg)}
 .vivo .md{white-space:pre-wrap}
 .vivo .md::after{content:"▌";color:var(--matrix);animation:pisca .8s steps(1) infinite}
 .vivo .cab{color:var(--matrix)}
@@ -1403,8 +1407,11 @@ function bolhaIa(m, st, ultimo){
   const mod = exec ? exec : sim ? "sem modelo" : st ? (m.ollama_model || (m.provider && m.provider !== "ollama" ? m.provider : "qwen2.5:7b")) : (m.mode && m.mode !== "ollama" ? m.mode : (m.ollama_model || "qwen2.5:7b"));
   const selo = sim ? `<span class="selo sim">SIMULADO</span>` : fal ? `<span class="selo sim">FALHOU</span>` : `<span class="selo real">REAL</span>`;
   const aviso = sim ? `<div class="aviso-sim"><span>SIMULADO: o modelo não respondeu. Motivo: ${esc(motivo(m.error))}. O texto abaixo é um modelo genérico, não uma análise.</span></div>` : "";
-  const acoes = `<div class="acoes"><button type="button" data-ac="copiar">[copiar]</button><button type="button" data-ac="retry" class="${sim ? "forte" : ""}">[tentar de novo]</button><button type="button" data-ac="claude">[→ claude]</button><button type="button" data-ac="antigravity">[→ antigravity]</button>${ultimo && m.deliverable_path ? `<a href="/${esc(m.deliverable_path)}" target="_blank" rel="noopener">[arquivo]</a>` : ""}${m.status === "awaiting_approval" ? `<button type="button" data-ac="aprovar">[aprovar]</button>` : ""}</div>`;
-  return `<div class="msg ia${sim ? " sim" : ""}${fal ? " falha" : ""}" data-txt="${esc(st ? st.output : m.result)}"><div class="cab"><b>${esc(String(quem).toUpperCase())}</b><span>${esc(mod)}</span>${selo}${dur ? `<span>${dur}</span>` : ""}</div>${aviso}<div class="md">${md(st ? st.output || "" : m.result || "")}</div>${acoes}</div>`;
+  const voto = ultimo && !sim && !fal && !exec ? S.fb : undefined;
+  const votos = voto !== undefined ? `<button type="button" data-ac="bom" class="${voto === "bom" ? "on" : ""}" aria-pressed="${voto === "bom"}" title="Ensina: o que esta resposta trouxe vira conhecimento validado para todos os squads">[👍 aprender]</button><button type="button" data-ac="ruim" class="${voto === "ruim" ? "on ruim" : ""}" aria-pressed="${voto === "ruim"}" title="Esquece: o que esta missão ensinou sai da memória e não volta">[👎 esquecer]</button>` : "";
+  const seloVoto = voto === "bom" ? `<span class="selo apr">👍 APROVADA</span>` : voto === "ruim" ? `<span class="selo esq">👎 REPROVADA</span>` : "";
+  const acoes = `<div class="acoes">${votos}<button type="button" data-ac="copiar">[copiar]</button><button type="button" data-ac="retry" class="${sim ? "forte" : ""}">[tentar de novo]</button><button type="button" data-ac="claude">[→ claude]</button><button type="button" data-ac="antigravity">[→ antigravity]</button>${ultimo && m.deliverable_path ? `<a href="/${esc(m.deliverable_path)}" target="_blank" rel="noopener">[arquivo]</a>` : ""}${m.status === "awaiting_approval" ? `<button type="button" data-ac="aprovar">[aprovar]</button>` : ""}</div>`;
+  return `<div class="msg ia${sim ? " sim" : ""}${fal ? " falha" : ""}" data-txt="${esc(st ? st.output : m.result)}"><div class="cab"><b>${esc(String(quem).toUpperCase())}</b><span>${esc(mod)}</span>${selo}${seloVoto}${dur ? `<span>${dur}</span>` : ""}</div>${aviso}<div class="md">${md(st ? st.output || "" : m.result || "")}</div>${acoes}</div>`;
 }
 function rotAudit(a){
   const d = a.detail || "", n = k => (new RegExp(k + "=([^;]+)")).exec(d)?.[1]?.trim();
@@ -1419,6 +1426,8 @@ function rotAudit(a){
     case "handoff_completed": return [`executado por ${n("executor")}`];
     case "mission_retried": return ["reexecução pedida"];
     case "mission_approved": return ["aprovada pelo Hagy"];
+    case "feedback_bom": return ["👍 Hagy: aprender" + (n("nota") ? ` (${n("nota")})` : "")];
+    case "feedback_ruim": return ["👎 Hagy: esquecer" + (n("nota") ? ` (${n("nota")})` : "")];
     case "mission_blocked_dependency": return [d, true];
     default: return [`${a.event_type}: ${d}`];
   }
@@ -1446,6 +1455,8 @@ async function abrir(id){
   const m = d.mission, steps = (d.steps || []).filter(s => !/^Orquestrador/.test(s.role || ""));
   let h = bolhaEu(m.objective);
   const respostas = steps.filter(s => s.role !== "user"), audit = d.audit || [];
+  const ultVoto = audit.filter(a => /^feedback_(bom|ruim)$/.test(a.event_type)).pop();
+  S.fb = ultVoto ? ultVoto.event_type.slice(9) : null;
   let tAnt = -Infinity;
   if (steps.length){
     steps.forEach(st => {
@@ -1475,6 +1486,12 @@ $("fio-in").addEventListener("click", async e => {
   if (ac === "retry") executar(id, () => post(`/missions/${id}/retry?run_now=true`));
   if (ac === "rodar") executar(id, () => post(`/missions/${id}/run`));
   if (ac === "claude" || ac === "antigravity") despachar(id, ac);
+  if (ac === "bom" || ac === "ruim"){
+    if (S.fb === ac) return;
+    b.disabled = true;
+    try { const r = await post(`/missions/${id}/feedback`, { voto:ac }); toast(r.mensagem || (ac === "bom" ? "Aprendido" : "Esquecido")); abrir(id); }
+    catch (err){ b.disabled = false; toast("Não deu para registrar: " + err.message, true); }
+  }
   if (ac === "aprovar"){ try { await post(`/missions/${id}/approve`, { note:"Aprovado no Núcleo" }); toast(`#${id} aprovada`); await carregar(); abrir(id); } catch (err){ toast(err.message, true); } }
 });
 
