@@ -25,7 +25,7 @@ Linux e Mac: veja a seção 9 do guia.
 | Leitura do Obsidian (a cada 2 min) | `app/claude_sync.py` |
 | Painel Núcleo | `app/static/index.html` |
 | Servidor MCP (10 ferramentas) | `app/mcp_server.py` — `python -m app.mcp_server` |
-| Testes (33) | `tests/` — `python -m pytest -q` |
+| Testes (38) | `tests/` — `python -m pytest -q` |
 
 ## Configuração
 

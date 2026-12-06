@@ -33,6 +33,13 @@ from .squads import route_objective
 CLAUDE_FOLDER = "C04 Claude Obsidian"
 SKIP_PREFIXES = (".obsidian/", ".trash/", "_TEMPLATES/", "00_INDICE/", "06_APRENDIZADOS/")
 SKIP_SUFFIXES = (".excalidraw.md",)
+# Arquivos de instrução para IA (o cofre tem um CLAUDE.md que fala direto com a IA:
+# "Você está operando dentro do cofre..."). Não são conhecimento e, no contexto do
+# modelo, viram ordens fora de lugar.
+SKIP_NAMES = {"claude.md", "agents.md", "gemini.md"}
+# Espaço do Hagy no cofre (A00 Inbox ... A05 Backlog). O resto sem marca do Claude é
+# só "Obsidian": muita coisa ali foi escrita pelo Antigravity, não pelo Hagy.
+PASTAS_DO_HAGY = ("A0",)
 MAX_CONTENT_CHARS = 20000
 SOURCE_TYPE = "claude_session"
 SOURCE_TYPE_HAGY = "obsidian_hagy"
@@ -154,11 +161,18 @@ def _is_claude_note(rel: str, meta: dict[str, str]) -> bool:
     return _classify(rel, meta) == "claude"
 
 
+def _excluded(rel: str) -> bool:
+    return (
+        rel.startswith(SKIP_PREFIXES)
+        or rel.lower().endswith(SKIP_SUFFIXES)
+        or Path(rel).name.lower() in SKIP_NAMES
+    )
+
+
 def _candidate_files(root: Path) -> list[Path]:
     files: list[Path] = []
     for path in root.rglob("*.md"):
-        rel = path.relative_to(root).as_posix()
-        if rel.startswith(SKIP_PREFIXES) or rel.lower().endswith(SKIP_SUFFIXES):
+        if _excluded(path.relative_to(root).as_posix()):
             continue
         files.append(path)
     return sorted(set(files))
@@ -256,8 +270,10 @@ def sync_claude_notes(session: Session, root: Optional[Path] = None, limit: int 
             origem_txt = "Claude"
         elif origem_meta:
             origem_txt = f"Obsidian ({origem_meta})"
-        else:
+        elif rel.startswith(PASTAS_DO_HAGY):
             origem_txt = "notas do Hagy"
+        else:
+            origem_txt = "Obsidian"
         content = f"Origem: {origem_txt} (Obsidian: {rel})\nProjeto: {project}\n\n" + body[:MAX_CONTENT_CHARS]
         tags = ",".join(
             t
@@ -330,7 +346,8 @@ def sync_claude_notes(session: Session, root: Optional[Path] = None, limit: int 
         for row in list(session.exec(select(ClaudeSyncedNote)).all()):
             if row.rel_path in seen:
                 continue
-            if not (root / row.rel_path).exists():
+            # apagada do cofre, ou passou a ser excluída por regra (ex.: CLAUDE.md)
+            if _excluded(row.rel_path) or not (root / row.rel_path).exists():
                 if row.knowledge_item_id:
                     removed += 1
                 _remove_note(session, row)

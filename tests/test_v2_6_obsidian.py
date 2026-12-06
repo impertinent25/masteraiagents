@@ -208,3 +208,70 @@ def test_chat_e_missao_mandam_o_obsidian_para_o_modelo(ambiente, monkeypatch):
     asyncio.run(orchestrator.execute_mission_record(s, m, squad))
     missao_prompt = vistos["prompts"][-1]
     assert "Girafa Roxa" in missao_prompt and "Lontra Azul" in missao_prompt
+
+
+def test_trecho_cobre_os_termos_e_nao_cai_numa_data():
+    """06/12: "quais magias na lore das 12 Casas?" achava a nota certa, mas o '12' casava com a
+    data 2026-12-06 e o trecho pulava a lista de magias; o modelo respondia "não sei"."""
+    from app.memory import termos_de_busca, trecho_relevante
+
+    nota = (
+        "# ASTROFUN Idle — lore das 12 Casas aplicada no jogo (nomes)\n\n"
+        "**Projeto:** `ASTROFUN Idle` | **Data:** `2026-12-06 01:09`\n\n## Resumo\n"
+        "Hagy escolheu lore dentro do jogo como próxima frente. Nomes de vocações, lugares, monstros, "
+        "magias, itens e textos de tela trocados; regras e números intactos.\n\n## Detalhes\n"
+        "Aprovado antes: lugares, monstros e vocações. Proposta aplicada para revisão: magias (Sopro da Roda, "
+        "Giro de Ferro, Chuva de Brasas, Maré de Gelo, Passo do Cometa, Runa da Lua Apagada), 31 itens, "
+        "descrições das caçadas, ranking e nomes de exemplo. " + "Texto de enchimento sobre o motor do jogo. " * 12 +
+        "Backup: web-huntera-game/data.backup-2026-12-06.js. Script: tools/apply_lore.py. "
+        "Pendências: nome de magia por Corte, versão de 113 monstros fora da pasta 2026-12-06."
+    )
+    pergunta = ("No ASTROFUN Idle, quais nomes de magias foram aplicados na lore das 12 Casas? "
+                "Responda curto e cite a fonte. Se não souber, diga que não sabe.")
+    termos = termos_de_busca(pergunta)
+    assert "souber" not in termos and "sabe" not in termos and "foram" not in termos
+    trecho = trecho_relevante(nota, termos)
+    assert "Sopro da Roda" in trecho and "Runa da Lua Apagada" in trecho
+
+
+def test_v261_instrucoes_para_ia_ficam_fora_e_rotulo_por_pasta(ambiente):
+    s, vault = ambiente
+    _w(vault / "CLAUDE.md", "# Regras\n\nVocê está operando dentro do cofre Obsidian do usuário. Siga estas regras sempre.")
+    _w(vault / "B01 Projects" / "Projeto X.md", "# Projeto X\n\nProjeto antigo registrado pelo Antigravity, com caminho e status.")
+    r = sync_claude_notes(s, vault)
+    titulos = " | ".join(r["learned_titles"])
+    assert "Regras" not in titulos, titulos
+    itens = {h["title"]: h for h in search_knowledge(s, "Projeto antigo registrado Antigravity", limit=5)}
+    b01 = itens["[Obsidian] Projeto X"]
+    from app.memory import KnowledgeItem
+    assert s.get(KnowledgeItem, b01["id"]).content.startswith("Origem: Obsidian (Obsidian: B01 Projects/")
+    a00 = [h for h in search_knowledge(s, "TUCANO-BASALTO-4482", limit=3) if "TESTE aprendizado B" in h["title"]][0]
+    assert s.get(KnowledgeItem, a00["id"]).content.startswith("Origem: notas do Hagy (Obsidian: A00 Inbox/")
+
+
+def test_v261_instrucao_ja_aprendida_sai_e_reprocessar_atualiza_no_lugar(ambiente):
+    s, vault = ambiente
+    # simula a v2.6: o CLAUDE.md tinha entrado na memória
+    from app import claude_sync
+    _w(vault / "CLAUDE.md", "# Regras\n\nVocê está operando dentro do cofre Obsidian do usuário. Siga estas regras sempre.")
+    nomes = claude_sync.SKIP_NAMES
+    claude_sync.SKIP_NAMES = set()
+    try:
+        sync_claude_notes(s, vault)
+    finally:
+        claude_sync.SKIP_NAMES = nomes
+    assert s.get(ClaudeSyncedNote, "CLAUDE.md").knowledge_item_id
+    r = sync_claude_notes(s, vault)
+    assert r["removed"] == 1 and s.get(ClaudeSyncedNote, "CLAUDE.md") is None
+
+    # reprocessar: zera a data e a próxima passada atualiza os mesmos itens
+    antes = {row.rel_path: row.knowledge_item_id for row in s.exec(select(ClaudeSyncedNote)).all() if row.knowledge_item_id}
+    for row in s.exec(select(ClaudeSyncedNote)).all():
+        if row.knowledge_item_id:
+            row.mtime = 0
+            s.add(row)
+    s.commit()
+    r = sync_claude_notes(s, vault)
+    assert r["new"] == 0 and r["updated"] == len(antes), r
+    depois = {row.rel_path: row.knowledge_item_id for row in s.exec(select(ClaudeSyncedNote)).all() if row.knowledge_item_id}
+    assert depois == antes

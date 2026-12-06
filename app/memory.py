@@ -153,6 +153,7 @@ e ou mas que se ao aos à às é são ser foi era está estão esta este isso is
 eu tu ele ela nós vós eles elas me te lhe nos vos meu minha seu sua nosso nossa qual quais quando onde
 como porque porquê quanto quanta muito muita mais menos já não sim também só apenas até após entre
 responda responder diga explique faça cite fonte linhas linha frase curta curto resposta pergunta
+souber saber sabe sei foram seria será sejam tem têm ter pode podem deve devem favor
 the of and or to in on at for with is are be what how why which this that it
 """.split())
 
@@ -195,27 +196,53 @@ def _trecho_sem_cabecalho(content: str, limite: int = 350) -> str:
     return re.sub(r"\s+", " ", " ".join(linhas)).strip()[:limite]
 
 
-def _especificidade(termo: str, corpo_baixo: str) -> tuple:
-    """Termo mais específico primeiro: tem dígito, aparece pouco no texto e é longo."""
-    return (
-        0 if any(ch.isdigit() for ch in termo) else 1,
-        corpo_baixo.count(termo),
-        -len(termo),
-    )
+def _raiz(termo: str) -> str:
+    """Radical simples: 'magias' acha 'magia' e 'aplicados' acha 'aplicada'.
+    Número curto ('12') devolve vazio: casa com datas (2026-12-06) e só atrapalha."""
+    if termo.isdigit() and len(termo) < 3:
+        return ""
+    if len(termo) >= 7 and termo.isalpha():
+        return termo[:6]
+    return termo[:-1] if len(termo) > 4 and termo.endswith("s") else termo
+
+
+def _peso_termo(raiz: str, corpo_baixo: str) -> float:
+    """Termo raro no texto vale mais; código com número (ZEBRA-7731) vale muito mais.
+    Número curto (ex.: '12') não ganha bônus: casa com datas como 2026-12-06."""
+    vezes = corpo_baixo.count(raiz)
+    codigo = len(raiz) >= 4 and any(ch.isdigit() for ch in raiz)
+    return (4.0 if codigo else 1.0) / (1 + vezes)
 
 
 def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS) -> str:
-    """Trecho do corpo (sem cabeçalho) em volta do termo mais específico da busca."""
+    """Trecho do corpo (sem cabeçalho) que cobre o máximo de termos da pergunta.
+
+    Antes (v2.6) centrava no termo "mais específico" e dava prioridade a qualquer
+    número: na pergunta sobre a lore das "12 Casas" o trecho caiu numa data
+    (2026-12-06) e a lista de magias ficou de fora. Agora cada janela possível é
+    pontuada pelos termos diferentes que ela contém, pesados pela raridade."""
     corpo = _trecho_sem_cabecalho(content, 60000)
     if not corpo:
         return ""
+    if len(corpo) <= limite:
+        return corpo
     baixo = corpo.lower()
-    presentes = [t for t in termos if t in baixo]
-    if not presentes:
+    raizes = list(dict.fromkeys(r for r in (_raiz(t) for t in termos) if r and r in baixo))
+    if not raizes:
         return corpo[:limite]
-    alvo = min(presentes, key=lambda t: _especificidade(t, baixo))
-    pos = baixo.find(alvo)
-    inicio = max(0, pos - limite // 3)
+    pesos = {r: _peso_termo(r, baixo) for r in raizes}
+    inicios = {0}
+    for r in raizes:
+        for k, m in enumerate(re.finditer(re.escape(r), baixo)):
+            if k >= 40:
+                break
+            inicios.add(max(0, m.start() - limite // 4))
+
+    def nota(i: int) -> float:
+        janela = baixo[i:i + limite]
+        return sum(p for r, p in pesos.items() if r in janela)
+
+    inicio = max(sorted(inicios), key=lambda i: (nota(i), -i))
     # começa numa fronteira de palavra
     if inicio > 0:
         esp = corpo.rfind(" ", 0, inicio)

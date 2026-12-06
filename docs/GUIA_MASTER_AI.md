@@ -1,6 +1,6 @@
 # MASTER AI — Guia para instalar, usar e aprimorar
 
-Versão 2.6 · 05/12/2026 · https://github.com/impertinent25/masteraiagents
+Versão 2.6.1 · 06/12/2026 · https://github.com/impertinent25/masteraiagents
 
 > Este arquivo e o `GUIA_MASTER_AI.pdf` saem do mesmo conteúdo.
 
@@ -65,7 +65,7 @@ Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linh
 
 1. **Baixe o projeto.** Pelo zip: extraia numa pasta sem acento no caminho, se possível (ex.: C:\MASTER_AI). Pelo Git: `git clone https://github.com/impertinent25/masteraiagents`.
 2. **Instale o Python e o Ollama** (seção 2) e abra o Ollama uma vez para ele ficar rodando.
-3. **Dê dois cliques em instalar_master_ai.bat.** Ele confere o Python, cria o ambiente .venv, instala as dependências, cria o .env, baixa o modelo qwen2.5:7b, roda os 33 testes e abre o painel.
+3. **Dê dois cliques em instalar_master_ai.bat.** Ele confere o Python, cria o ambiente .venv, instala as dependências, cria o .env, baixa o modelo qwen2.5:7b, roda os 38 testes e abre o painel.
 4. **O painel abre em http://127.0.0.1:8000/**. Nas próximas vezes, use só iniciar_master_ai.bat.
 5. **Encha a memória** (a instalação nova começa vazia): com o painel ligado, rode `.venv\Scripts\python.exe scripts\popular_conhecimento.py`. Ele busca artigos no arXiv e no OpenAlex para os 12 squads (até 20 por squad em cada rodada; use --rodadas 3 para mais).
 
@@ -92,7 +92,8 @@ Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linh
 Toda resposta é montada com três fontes, nesta ordem: a base de conhecimento (artigos e notas), a busca ao vivo no Obsidian e as memórias do squad (missões anteriores e procedimentos aprovados).
 
 - **Para ligar o seu Obsidian:** no .env, descomente `OBSIDIAN_VAULT=` e coloque a pasta do seu cofre. Reinicie. Em até 2 minutos as notas entram.
-- **O que ele ignora:** índices, modelos de nota, desenhos do Excalidraw e os registros que o próprio MASTER AI escreve (para não aprender com o próprio eco).
+- **O que ele ignora:** índices, modelos de nota, desenhos do Excalidraw, arquivos de instrução para IA (CLAUDE.md, AGENTS.md, GEMINI.md) e os registros que o próprio MASTER AI escreve (para não aprender com o próprio eco).
+- **De quem é cada nota:** o que o Claude registrou aparece como [Claude]; o resto como [Obsidian]. Só as pastas que começam com A0 (A00 Inbox, A04 Daily Notes…) contam como notas pessoais de quem usa.
 - **Para conferir:** abra http://127.0.0.1:8000/learning/claude-status — mostra quantas notas entraram e quando foi a última leitura.
 - **Aprendizado automático:** o que o modelo responde em missões fica guardado, mas só vale como conhecimento validado depois de uma revisão cruzada aprovar.
 
@@ -100,7 +101,7 @@ Toda resposta é montada com três fontes, nesta ordem: a base de conhecimento (
 
 - **API:** http://127.0.0.1:8000/docs lista todas as rotas em português, com botão para testar.
 - **MCP:** o servidor MCP roda com `.venv\Scripts\python.exe -m app.mcp_server` dentro da pasta do projeto. Ele expõe 10 ferramentas (criar e rodar missão, buscar conhecimento, status do sistema, handoffs e aprender com o Obsidian).
-- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 33 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
+- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 38 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
 
 ## 7. Como aprimorar e mandar de volta
 
@@ -169,5 +170,5 @@ Depois abra http://127.0.0.1:8000/ no navegador.
 | app/static/index.html | o painel Núcleo |
 | app/mcp_server.py | servidor MCP |
 | subagents/ | os perfis dos 183 subagentes usados como contexto |
-| tests/ | os 33 testes |
+| tests/ | os 38 testes |
 | scripts/ | popular a memória e limpar testes |
