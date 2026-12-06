@@ -105,3 +105,13 @@ def test_ids_antigos_de_squad_seguem_funcionando_na_busca(sessao):
         scope="squad", validated=False, content="Objetivo: fila\n- usar SQLite WAL para a fila de missões"))
     assert it.id in [r["id"] for r in search_knowledge(sessao, "fila SQLite WAL", squad_id="planejar", modo="palavras")]
     assert it.id not in [r["id"] for r in search_knowledge(sessao, "fila SQLite WAL", squad_id="codigo", modo="palavras")]
+
+
+def test_embed_roda_no_processador_e_fica_carregado(monkeypatch):
+    from app.config import settings
+
+    assert vetores._corpo_embed(["oi"]) == {"model": settings.embed_model, "input": ["oi"], "truncate": True,
+                                            "options": {"num_gpu": 0}, "keep_alive": "30m"}
+    monkeypatch.setattr(settings, "embed_num_gpu", None)
+    monkeypatch.setattr(settings, "embed_keep_alive", None)
+    assert vetores._corpo_embed(["oi"]) == {"model": settings.embed_model, "input": ["oi"], "truncate": True}

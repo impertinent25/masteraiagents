@@ -117,6 +117,15 @@ def _hash(texto: str) -> str:
 
 
 # ----------------------------------------------------------------------------- Ollama
+def _corpo_embed(textos: list[str]) -> dict:
+    corpo = {"model": settings.embed_model, "input": textos, "truncate": True}
+    if settings.embed_num_gpu is not None:
+        corpo["options"] = {"num_gpu": int(settings.embed_num_gpu)}
+    if settings.embed_keep_alive:
+        corpo["keep_alive"] = settings.embed_keep_alive
+    return corpo
+
+
 def embed(textos: list[str], timeout: float = 120.0) -> list[list[float]]:
     """Vetores normalizados para os textos, pelo /api/embed do Ollama."""
     if not textos:
@@ -125,7 +134,7 @@ def embed(textos: list[str], timeout: float = 120.0) -> list[list[float]]:
     try:
         r = httpx.post(
             url,
-            json={"model": settings.embed_model, "input": textos, "truncate": True},
+            json=_corpo_embed(textos),
             timeout=httpx.Timeout(timeout, connect=3.0),
             trust_env=False,
         )

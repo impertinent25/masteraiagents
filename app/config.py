@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     embeddings_enabled: bool = True
     embed_model: str = "bge-m3"
     embed_timeout_seconds: float = 20.0
+    # v3.0.1: o bge-m3 roda no processador (num_gpu=0) e fica carregado (keep_alive). Na GPU
+    # ele disputava os 8 GB da RX 580 com o qwen e o Ollama recarregava os modelos a cada
+    # pergunta (medido em 06/12: 13-15 s por resposta; no processador a busca leva ~50 ms e a
+    # resposta ~2 s). Placa com 16 GB ou mais: EMBED_NUM_GPU=99 põe tudo na GPU.
+    embed_num_gpu: Optional[int] = 0
+    embed_keep_alive: Optional[str] = "30m"
     openai_api_key: Optional[str] = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
