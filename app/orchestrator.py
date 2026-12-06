@@ -13,6 +13,7 @@ from .second_brain import search_second_brain, log_mission_to_second_brain
 from .learning_engine import learn_from_mission
 from .antigravity_bridge import build_antigravity_context, dispatch_mission_handoff
 from .subagents import select_subagent_context
+from .squads import route_objective
 
 SYSTEM_PROMPT = (
     "Você é um especialista do MASTER AI operando em ambiente local solo (Windows, Ryzen 5 5600, 18 GB RAM, SQLite WAL + FastAPI). "
@@ -50,8 +51,16 @@ def _save_deliverable(mission: Mission, squad) -> str:
 
 
 
-# Quanto do contexto (RAG + Obsidian) vai no prompt. 3 fontes de ~700 caracteres + citações
-# cabem com folga no num_ctx 4096 do Ollama.
+def contexto_max_chars() -> int:
+    """Quanto do contexto (RAG + Obsidian) vai no prompt: ~0,85 caractere por token da
+    janela do modelo. Com num_ctx 4096 dá ~3500 (3 fontes de ~700 + citações, com folga
+    para o histórico do chat); com 8192, ~7000."""
+    from .config import settings
+
+    return max(2000, int(settings.ollama_num_ctx * 0.85))
+
+
+# compatibilidade: valor com a janela padrão (4096)
 CONTEXTO_MAX_CHARS = 3500
 
 
@@ -90,7 +99,7 @@ async def run_mission(
     context_block = f"\nContexto da dependência concluída:\n{dependency_context[:1500]}\n" if dependency_context else ""
     rag_block = (
         "\nReferências internas (use só o que for relevante ao objetivo; ignore o resto. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte):\n"
-        f"{rag_context[:CONTEXTO_MAX_CHARS]}\n"
+        f"{rag_context[:contexto_max_chars()]}\n"
     ) if rag_context else ""
     prompt = (
         f"Squad: {squad.name}\n"
@@ -356,6 +365,46 @@ def _chat_history(steps) -> list[dict]:
     return history[-CHAT_HISTORY_TURNS:]
 
 
+def montar_prompt_chat(session: Session, objetivo: str, mission_id, squad, user_message: str) -> str:
+    """Prompt de sistema do chat: persona do squad + fontes do RAG e do Obsidian.
+    Usado pelo chat das missões e pela avaliação ao vivo (scripts/avaliar_memoria.py)."""
+    consulta = consulta_rag_chat(objetivo, user_message)
+    # v2.6: o chat também consulta o Obsidian ao vivo (antes só as missões consultavam)
+    rag_context = build_rag_context(
+        session, consulta, squad.id, limit=3, extra_after_hits=search_second_brain(consulta, limit=3)
+    )
+    system_prompt = (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"Você está conversando como {squad.leader} (squad {squad.name}). "
+        f"Assunto desta conversa (missão #{mission_id}): {objetivo}\n"
+        "Responda à ÚLTIMA mensagem do usuário. Não repita respostas anteriores; se ele pedir algo novo, faça o novo. "
+        "Se ele pedir uma ação que você não pode executar (ex.: mandar para o Claude), diga em uma frase qual botão usar no painel."
+    )
+    if rag_context:
+        system_prompt += f"\n\nReferências internas (use só se forem relevantes. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte):\n{rag_context[:contexto_max_chars()]}"
+    return system_prompt
+
+
+async def responder_sem_registrar(session: Session, pergunta: str, ollama_model: str | None = None) -> dict:
+    """Responde como o chat faria, numa conversa nova, sem gravar missão, passo nem
+    aprendizado. Serve para medir a qualidade das respostas sem sujar a memória."""
+    squad = route_objective(pergunta)
+    system_prompt = montar_prompt_chat(session, pergunta, "avaliação", squad, pergunta)
+    t0 = time.perf_counter()
+    async with _llm_lock:
+        try:
+            reply, modo = await generate(system_prompt, pergunta, ollama_model=ollama_model or settings.ollama_model)
+        except LocalModelError as exc:
+            reply, modo = f"⚠️ Sem resposta: {exc}", "error"
+    return {
+        "squad": squad.id,
+        "modo": modo,
+        "duracao_ms": int((time.perf_counter() - t0) * 1000),
+        "resposta": reply,
+        "fontes": sorted(set(re.findall(r"Fonte #(\d+)", reply))),
+    }
+
+
 async def chat_mission_record(
     session: Session,
     mission: Mission,
@@ -368,20 +417,7 @@ async def chat_mission_record(
     history = _chat_history(list_mission_steps(session, mission.id))
     record_step(session, mission.id, role="user", title="Você", output=user_message, status="completed")
 
-    consulta = consulta_rag_chat(mission.objective, user_message)
-    # v2.6: o chat também consulta o Obsidian ao vivo (antes só as missões consultavam)
-    rag_context = build_rag_context(
-        session, consulta, squad.id, limit=3, extra_after_hits=search_second_brain(consulta, limit=3)
-    )
-    system_prompt = (
-        f"{SYSTEM_PROMPT}\n\n"
-        f"Você está conversando como {squad.leader} (squad {squad.name}). "
-        f"Assunto desta conversa (missão #{mission.id}): {mission.objective}\n"
-        "Responda à ÚLTIMA mensagem do usuário. Não repita respostas anteriores; se ele pedir algo novo, faça o novo. "
-        "Se ele pedir uma ação que você não pode executar (ex.: mandar para o Claude), diga em uma frase qual botão usar no painel."
-    )
-    if rag_context:
-        system_prompt += f"\n\nReferências internas (use só se forem relevantes. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte):\n{rag_context[:CONTEXTO_MAX_CHARS]}"
+    system_prompt = montar_prompt_chat(session, mission.objective, mission.id, squad, user_message)
 
     bus.publish("mind_thinking", squad.id, "orchestrator", f"{squad.leader} respondendo no chat da missão #{mission.id}...", mission_id=mission.id, stage="llm_inference")
     t0 = time.perf_counter()

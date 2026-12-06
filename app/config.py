@@ -9,6 +9,14 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
     ollama_timeout_seconds: int = 240
+    # Janela de contexto do modelo (tokens). 4096 cabe folgado num PC de 16 GB; máquina
+    # forte pode usar 8192 ou mais. O espaço para fontes no prompt cresce junto.
+    ollama_num_ctx: int = 4096
+    ollama_temperature: float = 0.3
+    # Quanto tempo o Ollama mantém o modelo carregado depois de responder ("10m", "1h",
+    # "-1" = sempre). Vazio = padrão do Ollama (5 min). Mais tempo = menos espera na
+    # próxima pergunta, mas segura RAM/VRAM.
+    ollama_keep_alive: Optional[str] = None
     openai_api_key: Optional[str] = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"

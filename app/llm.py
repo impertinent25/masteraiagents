@@ -29,7 +29,13 @@ def clean_answer(text: str) -> str:
 
 def configured_providers() -> dict[str, dict]:
     return {
-        "ollama": {"configured": True, "model": settings.ollama_model, "local": True},
+        "ollama": {
+            "configured": True,
+            "model": settings.ollama_model,
+            "local": True,
+            "num_ctx": settings.ollama_num_ctx,
+            "keep_alive": settings.ollama_keep_alive or "padrão do Ollama",
+        },
         "openai": {"configured": bool(settings.openai_api_key), "model": settings.openai_model, "local": False},
         "gemini": {"configured": bool(settings.gemini_api_key), "model": settings.gemini_model, "local": False},
         "anthropic": {"configured": bool(settings.anthropic_api_key), "model": settings.anthropic_model, "local": False},
@@ -43,8 +49,10 @@ async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=Non
         "model": model,
         "stream": use_stream,
         "messages": [{"role": "system", "content": system_prompt}, *(history or []), {"role": "user", "content": user_prompt}],
-        "options": {"temperature": 0.3, "num_ctx": 4096},
+        "options": {"temperature": settings.ollama_temperature, "num_ctx": settings.ollama_num_ctx},
     }
+    if settings.ollama_keep_alive:
+        payload["keep_alive"] = settings.ollama_keep_alive
     url = settings.ollama_base_url.rstrip("/") + "/api/chat"
     timeout = httpx.Timeout(settings.ollama_timeout_seconds, connect=10.0)
     try:

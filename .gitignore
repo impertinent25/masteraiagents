@@ -27,3 +27,4 @@ deliverables/
 *.db-shm
 backups/
 app/static/*_backup.html
+avaliacao/
