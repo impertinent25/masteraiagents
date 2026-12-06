@@ -64,10 +64,16 @@ async def lifespan(app: FastAPI):
         worker.start(settings.worker_interval_seconds)
     if settings.claude_sync_enabled:
         claude_sync_loop.start(settings.claude_sync_interval_minutes)
+    from .vetores import vetor_loop
+
+    vetor_loop.start()  # só roda com EMBEDDINGS_ENABLED=true
     try:
         yield
     finally:
         await claude_sync_loop.stop()
+        from .vetores import vetor_loop
+
+        await vetor_loop.stop()
         await worker.stop()
 
 
@@ -213,7 +219,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "2.7.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "2.8.0"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
@@ -470,10 +476,30 @@ def knowledge_search(
     squad_id: Optional[str] = None,
     validated_only: bool = False,
     limit: int = 5,
+    modo: str = "auto",
+    rrf_k: Optional[int] = None,
+    limiar_hibrido: Optional[float] = None,
+    vetor_relativo: Optional[float] = None,
     session: Session = Depends(get_session),
 ):
-    results = search_knowledge(session, q, squad_id=squad_id, validated_only=validated_only, limit=max(1, min(limit, 20)))
-    return {"query": q, "count": len(results), "results": results}
+    """modo: auto (palavras + significado), palavras, hibrido. rrf_k, limiar_hibrido e vetor_relativo servem para ajuste fino."""
+    from . import memory as _mem
+
+    if modo not in ("auto", "palavras", "hibrido"):
+        raise HTTPException(422, "modo deve ser auto, palavras ou hibrido")
+    results = search_knowledge(
+        session, q, squad_id=squad_id, validated_only=validated_only, limit=max(1, min(limit, 20)),
+        modo=modo, rrf_k=rrf_k, limiar_hibrido=limiar_hibrido, vetor_relativo=vetor_relativo,
+    )
+    return {"query": q, "modo": modo, "count": len(results), "results": results,
+            "falha_vetorial": _mem.ultima_falha_vetorial if modo != "palavras" else None}
+
+
+@app.get("/knowledge/vetores", tags=["RAG, Memória & Pesquisa"], summary="Situação da busca por significado (vetores)")
+def knowledge_vectors_status(session: Session = Depends(get_session)):
+    from .vetores import status as vetores_status
+
+    return vetores_status(session)
 
 
 @app.post("/knowledge/{item_id}/validate", tags=["RAG, Memória & Pesquisa"], summary="Valida conhecimento antes de promover para collective")

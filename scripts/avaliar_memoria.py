@@ -11,6 +11,7 @@ Perguntas:
     a palavra sai da pergunta e precisa voltar no trecho). Só no modo busca.
   - suas: avaliacao/perguntas.json (fica FORA do git, porque fala dos seus projetos).
     Formato: [{"q": "pergunta", "esperado": "texto que precisa aparecer"},
+              {"q": "pergunta", "esperado": ["um texto", "ou outro"]},
               {"q": "pergunta sem resposta na memória", "nao_sei": true}]
     "id" (número da nota) é opcional e conta para "nota certa no top 3".
 
@@ -46,7 +47,14 @@ PALAVRAS_COMUNS = set("""para pelo pela como mais menos quando onde porque entre
 todo toda todos todas ficou ficam fica foram sendo isso esse essa este esta aquele muito outra outro outros outras mesma
 mesmo nosso nossa seus suas projeto stack claude hagy obsidian master nota notas""".split())
 NAO_SEI = ("não sei", "nao sei", "não encontrei", "nao encontrei", "não sabe", "não tenho essa informação",
-           "não há informação", "não está documentad")
+           "não tenho informaç", "não tenho dados", "não há informaç", "não está documentad", "não consta",
+           "não possuo", "não está nas")
+
+
+def _confere(esperado, resposta: str) -> bool:
+    """esperado: texto ou lista de textos aceitos (basta um)."""
+    opcoes = esperado if isinstance(esperado, list) else [esperado]
+    return any(_norm(o) in _norm(resposta) for o in opcoes)
 
 
 def _norm(t: str) -> str:
@@ -96,7 +104,7 @@ def perguntas_suas() -> list[dict]:
     return [dict(p, tipo="sua") for p in dados]
 
 
-def avaliar_busca(session, perguntas: list[dict]) -> dict:
+def avaliar_busca(session, perguntas: list[dict], modo: str = "auto") -> dict:
     from app.memory import search_knowledge
 
     res = collections.defaultdict(lambda: {"n": 0, "nota": 0, "n_nota": 0, "trecho": 0})
@@ -104,16 +112,16 @@ def avaliar_busca(session, perguntas: list[dict]) -> dict:
     for p in perguntas:
         if p.get("nao_sei"):
             continue
-        hits = search_knowledge(session, p["q"], limit=3)
+        hits = search_knowledge(session, p["q"], limit=3, modo=modo)
         r = res[p["tipo"]]
         r["n"] += 1
         if p.get("id"):
             r["n_nota"] += 1
             r["nota"] += any(h["id"] == p["id"] for h in hits)
-        ok = any(_norm(p["esperado"]) in _norm(h["snippet"]) for h in hits)
+        ok = any(_confere(p["esperado"], h["snippet"]) for h in hits)
         r["trecho"] += ok
         if not ok:
-            falhas.append({"tipo": p["tipo"], "pergunta": p["q"][:120], "esperado": p["esperado"],
+            falhas.append({"tipo": p["tipo"], "pergunta": p["q"][:120], "esperado": " ou ".join(p["esperado"]) if isinstance(p["esperado"], list) else p["esperado"],
                            "trouxe": [h["title"][:60] for h in hits]})
     return {"por_tipo": dict(res), "falhas": falhas}
 
@@ -128,8 +136,9 @@ def avaliar_vivo(session, perguntas: list[dict], modelo: str | None) -> dict:
         if p.get("nao_sei"):
             ok = any(x in _norm(resp) for x in map(_norm, NAO_SEI)) and not r["fontes"]
         else:
-            ok = _norm(p["esperado"]) in _norm(resp)
-        linhas.append({"pergunta": p["q"], "esperado": "não sei" if p.get("nao_sei") else p["esperado"],
+            ok = _confere(p["esperado"], resp)
+        esperado = p.get("esperado")
+        linhas.append({"pergunta": p["q"], "esperado": "não sei" if p.get("nao_sei") else (" ou ".join(esperado) if isinstance(esperado, list) else esperado),
                        "ok": ok, "modo": r["modo"], "squad": r["squad"], "segundos": round(r["duracao_ms"] / 1000, 1),
                        "resposta": resp[:300]})
         print(f"  {'OK   ' if ok else 'FALHA'} {r['duracao_ms'] / 1000:5.1f}s  {p['q'][:70]}")
@@ -146,10 +155,12 @@ def main() -> int:
     ap.add_argument("--modelo", default=None, help="modelo do Ollama no modo vivo (padrão: o do .env)")
     args = ap.parse_args()
 
-    from sqlmodel import Session
+    from sqlmodel import Session, SQLModel
 
     from app.config import settings
     from app.db import engine
+
+    SQLModel.metadata.create_all(engine)  # banco de antes da v2.8 ganha a tabela de vetores (vazia)
 
     agora = datetime.now()
     md = [f"# Avaliação da memória do MASTER AI — {agora:%d/%m/%Y %H:%M}", ""]
@@ -160,16 +171,26 @@ def main() -> int:
 
     with Session(engine) as s:
         if args.modo in ("busca", "ambos"):
+            from app import vetores
+
             todas = perguntas_automaticas(s) + suas
-            b = avaliar_busca(s, todas)
-            md += ["## Busca (sem o modelo)", "", "| Perguntas | Quantas | Nota certa no top 3 | Resposta no trecho |", "|---|---|---|---|"]
-            for tipo, r in b["por_tipo"].items():
-                md.append(f"| {tipo} | {r['n']} | {_pct(r['nota'], r['n_nota'])} | {_pct(r['trecho'], r['n'])} |")
-                hist[f"busca_{'auto' if tipo == 'automática' else 'suas'}"] = _pct(r["trecho"], r["n"])
-                print(f"[busca] {tipo:10s} {r['n']:4d} perguntas | nota certa {_pct(r['nota'], r['n_nota'])} | resposta no trecho {_pct(r['trecho'], r['n'])}")
-            if b["falhas"]:
-                md += ["", "Falhas:", ""] + [f"- ({f['tipo']}) {f['pergunta']} → esperado `{f['esperado']}`; trouxe: {'; '.join(f['trouxe'])}" for f in b["falhas"]]
-            md.append("")
+            vet = vetores.status(s)
+            modos = ["palavras"] + (["auto"] if vet["ligado"] and vet["com_vetor"] else [])
+            nomes = {"palavras": "só palavras", "auto": f"palavras + significado ({vet['modelo']})"}
+            md += ["## Busca (sem o modelo)", "",
+                   f"Vetores: {vet['com_vetor']}/{vet['itens']} itens ({vet['modelo']}, {'ligado' if vet['ligado'] else 'desligado'})", "",
+                   "| Busca | Perguntas | Quantas | Nota certa no top 3 | Resposta no trecho |", "|---|---|---|---|---|"]
+            falhas_md = []
+            for modo in modos:
+                b = avaliar_busca(s, todas, modo=modo)
+                for tipo, r in b["por_tipo"].items():
+                    md.append(f"| {nomes[modo]} | {tipo} | {r['n']} | {_pct(r['nota'], r['n_nota'])} | {_pct(r['trecho'], r['n'])} |")
+                    hist[f"busca_{'auto' if tipo == 'automática' else 'suas'}"] = _pct(r["trecho"], r["n"])
+                    print(f"[busca {modo:8s}] {tipo:10s} {r['n']:4d} perguntas | nota certa {_pct(r['nota'], r['n_nota'])} | resposta no trecho {_pct(r['trecho'], r['n'])}")
+                if b["falhas"]:
+                    falhas_md += ["", f"Falhas ({nomes[modo]}):", ""] + [
+                        f"- ({f['tipo']}) {f['pergunta']} → esperado `{f['esperado']}`; trouxe: {'; '.join(f['trouxe'])}" for f in b["falhas"]]
+            md += falhas_md + [""]
         if args.modo in ("vivo", "ambos"):
             if not suas:
                 print("[vivo] precisa de avaliacao/perguntas.json")

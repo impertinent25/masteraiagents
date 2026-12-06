@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     # "-1" = sempre). Vazio = padrão do Ollama (5 min). Mais tempo = menos espera na
     # próxima pergunta, mas segura RAM/VRAM.
     ollama_keep_alive: Optional[str] = None
+    # Busca por significado (v2.8): modelo de embeddings do Ollama. bge-m3 é multilíngue
+    # (bom em português), ~1,2 GB. Desligue com EMBEDDINGS_ENABLED=false.
+    embeddings_enabled: bool = True
+    embed_model: str = "bge-m3"
+    embed_timeout_seconds: float = 20.0
     openai_api_key: Optional[str] = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"

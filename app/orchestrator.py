@@ -98,7 +98,7 @@ async def run_mission(
         }
     context_block = f"\nContexto da dependência concluída:\n{dependency_context[:1500]}\n" if dependency_context else ""
     rag_block = (
-        "\nReferências internas (use só o que for relevante ao objetivo; ignore o resto. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte):\n"
+        "\nReferências internas (use só o que for relevante ao objetivo; ignore o resto. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte. Se a pergunta for sobre os projetos, notas ou dados do usuário e a resposta não estiver nas referências, diga que não encontrou; nunca invente nomes, números, códigos, arquivos ou caminhos):\n"
         f"{rag_context[:contexto_max_chars()]}\n"
     ) if rag_context else ""
     prompt = (
@@ -381,7 +381,7 @@ def montar_prompt_chat(session: Session, objetivo: str, mission_id, squad, user_
         "Se ele pedir uma ação que você não pode executar (ex.: mandar para o Claude), diga em uma frase qual botão usar no painel."
     )
     if rag_context:
-        system_prompt += f"\n\nReferências internas (use só se forem relevantes. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte):\n{rag_context[:contexto_max_chars()]}"
+        system_prompt += f"\n\nReferências internas (use só se forem relevantes. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte. Se a pergunta for sobre os projetos, notas ou dados do usuário e a resposta não estiver nas referências, diga que não encontrou; nunca invente nomes, números, códigos, arquivos ou caminhos):\n{rag_context[:contexto_max_chars()]}"
     return system_prompt
 
 

@@ -15,6 +15,10 @@ def _isolar_cofre_e_entregaveis(monkeypatch, tmp_path):
 
     monkeypatch.setattr(second_brain, "_load_brain_module", lambda: None)
     monkeypatch.setattr(learning_engine, "_load_brain", lambda: None)
+    # sem chamar o Ollama de verdade: os testes de vetores ligam de novo com um embed falso
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "embeddings_enabled", False)
 
     entregaveis = tmp_path / "deliverables"
     monkeypatch.setattr(orchestrator, "DELIVERABLES_DIR", entregaveis)

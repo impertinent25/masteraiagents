@@ -79,3 +79,35 @@ def test_vivo_confere_resposta_e_nao_sei_sem_fonte(tmp_path, monkeypatch):
         assert [l["ok"] for l in r["linhas"]] == [True, True, False]  # "não sei" com fonte inventada é falha
     finally:
         eng.dispose()
+
+
+def test_confere_aceita_lista_e_ignora_acento():
+    av = _script()
+    assert av._confere(["Monk"], "A vocação é o monk.")
+    assert av._confere(["10013", "reservada"], "erro de porta RESERVADA no Windows")
+    assert av._confere("acústica", "Plano de estudo de acustica")
+    assert not av._confere(["Monk"], "É o Knight.")
+
+
+def test_prompt_do_chat_proibe_inventar_dados_do_usuario(monkeypatch, tmp_path):
+    from sqlmodel import Session, SQLModel, create_engine
+
+    import app.db as db_module
+    from app import memory as mem
+    from app import orchestrator
+    from app.squads import route_objective
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'p.db'}", connect_args={"check_same_thread": False})
+    monkeypatch.setattr(db_module, "engine", eng)
+    SQLModel.metadata.create_all(eng)
+    mem.init_memory_fts(eng)
+    try:
+        from app.memory import KnowledgeItem, add_knowledge_item
+
+        with Session(eng) as s:
+            add_knowledge_item(s, KnowledgeItem(title="nota", content="Rumo porta 8787 painel", source_type="claude_session",
+                                                scope="collective", validated=True))
+            p = orchestrator.montar_prompt_chat(s, "porta do painel do Rumo", 1, route_objective("x"), "porta do painel do Rumo")
+        assert "nunca invente nomes, números, códigos" in p
+    finally:
+        eng.dispose()

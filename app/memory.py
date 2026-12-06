@@ -251,13 +251,43 @@ def trecho_relevante(content: str, termos: list[str], limite: int = TRECHO_CHARS
     return ("… " if inicio > 0 else "") + pedaco + ("…" if inicio + limite < len(corpo) else "")
 
 
+# Fusão da busca por palavras com a busca por significado (RRF: soma 1/(K + posição) das
+# duas listas). Quem aparece bem nas duas sobe; quem só aparece numa, entra mais abaixo.
+RRF_K = 60
+LIMIAR_HIBRIDO = 0.35
+# Da busca por significado só entram itens com similaridade >= VETOR_RELATIVO x a do melhor
+# (a fusão por posição sozinha deixava o 2º colocado entrar quase tão forte quanto o 1º,
+# mesmo sem nada a ver com a pergunta).
+VETOR_RELATIVO = 0.85
+ultima_falha_vetorial: Optional[str] = None
+
+
+def _busca_vetorial_segura(session: Session, query: str, k: int) -> list[tuple[int, float]]:
+    """Busca por significado; qualquer problema (Ollama fora, modelo ausente) vira lista vazia."""
+    global ultima_falha_vetorial
+    try:
+        from .vetores import busca_vetorial
+
+        res = busca_vetorial(session, query, k=k)
+        ultima_falha_vetorial = None
+        return res
+    except Exception as exc:
+        ultima_falha_vetorial = str(exc)[:200]
+        return []
+
+
 def search_knowledge(
     session: Session,
     query: str,
     squad_id: Optional[str] = None,
     validated_only: bool = False,
     limit: int = 5,
+    modo: str = "auto",
+    rrf_k: Optional[int] = None,
+    limiar_hibrido: Optional[float] = None,
+    vetor_relativo: Optional[float] = None,
 ) -> list[dict]:
+    """modo: "auto" (palavras + significado quando houver vetores), "palavras" ou "hibrido"."""
     termos = termos_de_busca(query)
     candidatos: list[tuple[int, float, str]] = []  # (item_id, nota, trecho)
     if termos:
@@ -275,8 +305,32 @@ def search_knowledge(
         except Exception:
             candidatos = []
 
+    vetoriais = _busca_vetorial_segura(session, query, max(limit * 8, 40)) if modo in ("auto", "hibrido") else []
+    if vetoriais:
+        corte = vetoriais[0][1] * (VETOR_RELATIVO if vetor_relativo is None else vetor_relativo)
+        vetoriais = [(iid, sim) for iid, sim in vetoriais if sim >= corte]
+
     items: list[tuple[KnowledgeItem, str]] = []
-    if candidatos:
+    if vetoriais:
+        k = rrf_k or RRF_K
+        rank_p = {iid: i for i, (iid, _, _) in enumerate(candidatos)}
+        rank_v = {iid: i for i, (iid, _) in enumerate(vetoriais)}
+        trechos = {iid: t for iid, _, t in candidatos}
+        ids = list(dict.fromkeys([c[0] for c in candidatos] + [v[0] for v in vetoriais]))
+        by_id = {it.id: it for it in session.exec(select(KnowledgeItem).where(KnowledgeItem.id.in_(ids))).all()}
+        notas = []
+        for iid in ids:
+            it = by_id.get(iid)
+            if not it:
+                continue
+            fusao = (1.0 / (k + rank_p[iid] + 1) if iid in rank_p else 0.0) + (1.0 / (k + rank_v[iid] + 1) if iid in rank_v else 0.0)
+            peso = PESO_FONTE.get(it.source_type, 1.0) * (1.0 if it.validated else 0.8)
+            notas.append((fusao * peso, it, trechos.get(iid, "")))
+        notas.sort(key=lambda x: -x[0])
+        melhor = notas[0][0] if notas else 0.0
+        limiar = LIMIAR_HIBRIDO if limiar_hibrido is None else limiar_hibrido
+        items = [(it, trecho) for nota, it, trecho in notas if nota >= melhor * limiar]
+    elif candidatos:
         by_id = {it.id: it for it in session.exec(select(KnowledgeItem).where(KnowledgeItem.id.in_([c[0] for c in candidatos]))).all()}
         notas = []
         for iid, nota, trecho in candidatos:
@@ -364,3 +418,7 @@ def build_rag_context(
         for ep in episodes:
             parts.append(f"- Missão #{ep.mission_id} ({ep.outcome_status}): {ep.summary[:220]}")
     return "\n".join(parts)
+
+
+# registra a tabela de vetores junto com a de conhecimento (create_all cria as duas)
+from . import vetores as _vetores  # noqa: E402,F401
