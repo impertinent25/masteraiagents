@@ -1,6 +1,6 @@
 # MASTER AI — Guia para instalar, usar e aprimorar
 
-Versão 2.6.1 · 06/12/2026 · https://github.com/impertinent25/masteraiagents
+Versão 2.9.3 · 06/12/2026 · https://github.com/impertinent25/masteraiagents
 
 > Este arquivo e o `GUIA_MASTER_AI.pdf` saem do mesmo conteúdo.
 
@@ -13,10 +13,12 @@ Nada sai da máquina: o modelo, o banco de dados e a memória ficam no seu PC. P
 ### O que ele faz
 
 - **Chat com squads:** cada pergunta vira uma missão, encaminhada ao squad certo pelo assunto.
-- **Memória com fontes:** busca em artigos científicos, notas do Obsidian e missões passadas, e cita a fonte usada no formato [Fonte #id].
+- **Memória com fontes:** busca em artigos científicos, notas do Obsidian e missões passadas, e cita a fonte usada no formato [Fonte #id]. Acha por palavra e por significado: “placa de vídeo” encontra a nota que só diz “RX 580”.
+- **Não inventa:** quando a resposta não está na memória, ele diz que não encontrou.
 - **Aprende com o Obsidian:** lê as notas do cofre a cada 2 minutos. Nota nova entra, nota editada atualiza e nota apagada é esquecida.
 - **Cadeia de 3 etapas:** quebra um pedido grande em diagnóstico, plano e validação, o que ajuda modelos pequenos (7B).
-- **Revisão cruzada:** outro squad revisa a resposta antes de ela virar conhecimento validado.
+- **Você ensina:** o botão “aprender” transforma o que a resposta trouxe em conhecimento para todos os squads; o botão “esquecer” tira da memória. Outro squad também pode revisar (revisão cruzada).
+- **Medição:** medir_memoria.bat mostra quantas perguntas sobre os seus projetos ele acerta e quanto tempo leva, com histórico.
 - **Segurança:** pedidos de risco alto ou crítico ficam parados até alguém aprovar.
 - **Painel Núcleo:** chat no estilo ChatGPT com um cérebro 3D no centro; os agentes aparecem como cubos menores que alimentam o cérebro enquanto trabalham.
 - **API e MCP:** tudo o que o painel faz também está na API (página /docs) e num servidor MCP.
@@ -58,14 +60,15 @@ O padrão é o qwen2.5:7b, que roda em máquina modesta. Numa máquina forte, va
 | qwen2.5:14b | ≈ 9 GB | 32 GB de RAM ou GPU com 12–16 GB |
 | qwen2.5:32b | ≈ 20 GB | GPU com 24 GB ou 64 GB de RAM |
 | qwen2.5-coder:14b | ≈ 9 GB | para pedidos de código |
+| bge-m3 (busca por significado) | ≈ 1,2 GB | qualquer máquina; o instalador já baixa |
 
-Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linha `OLLAMA_MODEL` no arquivo `.env` e reinicie. O painel também deixa escolher o modelo por pedido.
+Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linha `OLLAMA_MODEL` no arquivo `.env` e reinicie. O painel também deixa escolher o modelo por pedido. Modelo maior aguenta mais contexto: suba `OLLAMA_NUM_CTX` no .env (padrão 4096) e o espaço para fontes no prompt cresce junto. Depois de trocar, rode medir_memoria.bat para comparar com o histórico.
 
 ## 3. Instalar
 
 1. **Baixe o projeto.** Pelo zip: extraia numa pasta sem acento no caminho, se possível (ex.: C:\MASTER_AI). Pelo Git: `git clone https://github.com/impertinent25/masteraiagents`.
 2. **Instale o Python e o Ollama** (seção 2) e abra o Ollama uma vez para ele ficar rodando.
-3. **Dê dois cliques em instalar_master_ai.bat.** Ele confere o Python, cria o ambiente .venv, instala as dependências, cria o .env, baixa o modelo qwen2.5:7b, roda os 38 testes e abre o painel.
+3. **Dê dois cliques em instalar_master_ai.bat.** Ele confere o Python, cria o ambiente .venv, instala as dependências, cria o .env, baixa os modelos qwen2.5:7b e bge-m3, roda os testes e abre o painel.
 4. **O painel abre em http://127.0.0.1:8000/**. Nas próximas vezes, use só iniciar_master_ai.bat.
 5. **Encha a memória** (a instalação nova começa vazia): com o painel ligado, rode `.venv\Scripts\python.exe scripts\popular_conhecimento.py`. Ele busca artigos no arXiv e no OpenAlex para os 12 squads (até 20 por squad em cada rodada; use --rodadas 3 para mais).
 
@@ -79,6 +82,7 @@ Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linh
 - **Executor:** master_ai responde aqui mesmo. claude e antigravity preparam um pacote de tarefa (handoff) para outra ferramenta; na máquina de outra pessoa, deixe em master_ai.
 - **Cadeia 3x:** liga a quebra do pedido em 3 etapas. Começa desligada; com modelo grande, quase nunca é necessária.
 - **Resposta simulada:** se o Ollama estiver fechado, o MASTER AI avisa em vermelho que a resposta é simulada. Abra o Ollama e reenvie.
+- **Botões “aprender” e “esquecer”:** na última resposta de cada conversa. O voto fica registrado e o último é o que vale.
 - **Entregáveis:** cada missão concluída grava um arquivo em deliverables/.
 
 ### Dicas de uso
@@ -91,17 +95,32 @@ Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linh
 
 Toda resposta é montada com três fontes, nesta ordem: a base de conhecimento (artigos e notas), a busca ao vivo no Obsidian e as memórias do squad (missões anteriores e procedimentos aprovados).
 
+### Como ele acha as coisas
+
+- **Por palavra** (SQLite FTS5), com um glossário de termos técnicos: “configuração” também procura “config”, “repositório” procura “repo” e “github”.
+- **Por significado** (modelo bge-m3 no Ollama): cada nota é cortada em pedaços de ~700 caracteres e cada pedaço vira um vetor. O trecho mostrado ao modelo é o pedaço que bateu.
+- **As duas juntas:** a busca por palavra manda; o significado entra com peso menor (0,1), para achar o que as palavras não acham sem bagunçar o que elas já acham. Valor medido com scripts\ajustar_hibrido.py.
+- **Sem o bge-m3 ou com o Ollama fechado,** a busca volta sozinha a ser só por palavra. Situação em http://127.0.0.1:8000/knowledge/vetores.
+
 - **Para ligar o seu Obsidian:** no .env, descomente `OBSIDIAN_VAULT=` e coloque a pasta do seu cofre. Reinicie. Em até 2 minutos as notas entram.
 - **O que ele ignora:** índices, modelos de nota, desenhos do Excalidraw, arquivos de instrução para IA (CLAUDE.md, AGENTS.md, GEMINI.md) e os registros que o próprio MASTER AI escreve (para não aprender com o próprio eco).
 - **De quem é cada nota:** o que o Claude registrou aparece como [Claude]; o resto como [Obsidian]. Só as pastas que começam com A0 (A00 Inbox, A04 Daily Notes…) contam como notas pessoais de quem usa.
 - **Para conferir:** abra http://127.0.0.1:8000/learning/claude-status — mostra quantas notas entraram e quando foi a última leitura.
-- **Aprendizado automático:** o que o modelo responde em missões fica guardado, mas só vale como conhecimento validado depois de uma revisão cruzada aprovar.
+- **Aprendizado automático:** o que o modelo responde em missões fica guardado só para o squad. Vira conhecimento de todos com o botão “aprender” no painel ou quando uma revisão cruzada aprova; “esquecer” apaga.
 
 ## 6. API, MCP e testes
 
 - **API:** http://127.0.0.1:8000/docs lista todas as rotas em português, com botão para testar.
 - **MCP:** o servidor MCP roda com `.venv\Scripts\python.exe -m app.mcp_server` dentro da pasta do projeto. Ele expõe 10 ferramentas (criar e rodar missão, buscar conhecimento, status do sistema, handoffs e aprender com o Obsidian).
-- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 38 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
+- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 73 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
+
+### Medir a memória
+
+Os testes conferem o código; a medição confere se ele acerta de verdade. Dê dois cliques em **medir_memoria.bat** (com o Ollama aberto). Ele faz dois testes:
+
+- **Busca:** perguntas tiradas das próprias notas e as suas perguntas de `avaliacao\perguntas.json`; confere se a nota certa vem entre as 3 primeiras e se a resposta está no trecho.
+- **Ao vivo:** faz as suas perguntas ao modelo, sem gravar nada, e confere a resposta. Inclui perguntas sem resposta na memória, para ver se ele admite que não sabe.
+- O relatório vai para deliverables/ e uma linha nova entra em `avaliacao\historico.csv`. Essa pasta fica fora do git porque fala dos seus projetos.
 
 ## 7. Como aprimorar e mandar de volta
 
@@ -122,10 +141,9 @@ Compacte a pasta do projeto **sem** .venv, .env, master_ai.db (e os arquivos -wa
 
 | Ideia | Por que vale |
 |---|---|
-| Comparar modelos (7b, 14b, 32b) nas mesmas perguntas | mostra quanto a máquina forte melhora a qualidade e o tempo |
-| Deixar o tamanho de contexto (num_ctx) configurável no .env | hoje é fixo em 4096 em app/llm.py; modelos maiores aguentam mais |
-| Busca por significado (embeddings) além da busca por palavras | a memória hoje acha por palavras (SQLite FTS5) |
-| Testes que rodam com o Ollama de verdade | os testes atuais usam um modelo falso |
+| Comparar modelos (7b, 14b, 32b) com medir_memoria.bat | mostra quanto a máquina forte melhora a qualidade e o tempo |
+| Escrever 20–30 perguntas suas em avaliacao/perguntas.json | a medição passa a refletir o que você usa |
+| Rodar scripts/ajustar_hibrido.py na sua memória | os ajustes da busca foram medidos na memória do Hagy |
 | Scripts de instalação para Linux e Mac | hoje só existem os .bat do Windows |
 
 ## 8. Problemas comuns
@@ -137,6 +155,8 @@ Compacte a pasta do projeto **sem** .venv, .env, master_ai.db (e os arquivos -wa
 | Demora e erro de tempo limite | modelo grande demais para a máquina. Use um menor ou aumente OLLAMA_TIMEOUT_SECONDS no .env. |
 | Painel não abre | rode iniciar_master_ai.bat de novo; se a janela fechar, rode instalar_master_ai.bat e veja o erro. |
 | Memória vazia, respostas sem fonte | rode scripts\popular_conhecimento.py com o painel ligado. |
+| Busca por significado desligada | rode ollama pull bge-m3 e reinicie; o servidor gera os vetores sozinho. |
+| Cada resposta demora 2 s a mais | no .env, use OLLAMA_BASE_URL=http://127.0.0.1:11434 (no Windows “localhost” atrasa cada conexão). A v2.9.1 já troca sozinha. |
 
 ### Segurança
 
@@ -150,6 +170,7 @@ source .venv/bin/activate
 pip install -r requirements.txt pytest
 cp .env.example .env
 ollama pull qwen2.5:7b
+ollama pull bge-m3
 python -m pytest -q
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -163,12 +184,14 @@ Depois abra http://127.0.0.1:8000/ no navegador.
 | app/main.py | API e rotas |
 | app/orchestrator.py | monta o contexto, chama o modelo, chat e revisão |
 | app/squads.py | os 12 squads e o roteamento por assunto |
-| app/memory.py | base de conhecimento, busca e trechos das fontes |
+| app/memory.py | base de conhecimento, busca por palavra, fusão e trechos das fontes |
+| app/vetores.py | busca por significado (vetores por pedaço de nota) |
 | app/claude_sync.py | leitura do Obsidian |
-| app/learning_engine.py | aprendizado com as missões |
+| app/learning_engine.py | aprendizado com as missões, botões aprender e esquecer |
 | app/llm.py | conexão com o Ollama e provedores externos |
 | app/static/index.html | o painel Núcleo |
 | app/mcp_server.py | servidor MCP |
 | subagents/ | os perfis dos 183 subagentes usados como contexto |
-| tests/ | os 38 testes |
-| scripts/ | popular a memória e limpar testes |
+| tests/ | os 73 testes |
+| scripts/ | popular a memória, gerar vetores, medir e ajustar a busca, reler o Obsidian |
+| iniciar / reiniciar / instalar / medir_memoria .bat | atalhos do dia a dia |
