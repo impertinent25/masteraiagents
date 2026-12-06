@@ -8,7 +8,7 @@ modelo local pelo Ollama, memória com fontes citadas e aprendizado contínuo co
 ## Começar rápido (Windows)
 
 1. Instale o [Python 3.11+](https://www.python.org/downloads/) (marque "Add python.exe to PATH") e o [Ollama](https://ollama.com/download).
-2. Dê dois cliques em `instalar_master_ai.bat`. Ele cria o ambiente, instala tudo, baixa o modelo `qwen2.5:7b`, roda os testes e abre o painel.
+2. Dê dois cliques em `instalar_master_ai.bat`. Ele cria o ambiente, instala tudo, baixa os modelos `qwen2.5:7b` (respostas) e `bge-m3` (busca por significado), roda os testes e abre o painel.
 3. O painel abre em http://127.0.0.1:8000/. Nas próximas vezes, use `iniciar_master_ai.bat`.
 4. Com o painel ligado, encha a memória: `.venv\Scripts\python.exe scripts\popular_conhecimento.py`.
 
@@ -21,11 +21,25 @@ Linux e Mac: veja a seção 9 do guia.
 | API (FastAPI) e rotas | `app/main.py` — documentação em http://127.0.0.1:8000/docs |
 | Orquestrador, chat e revisão | `app/orchestrator.py` |
 | 12 squads e roteamento | `app/squads.py` |
-| Memória e busca com fontes (SQLite FTS5) | `app/memory.py` |
+| Memória e busca com fontes (palavras FTS5 + significado bge-m3) | `app/memory.py`, `app/vetores.py` |
+| Aprendizado (👍 aprender / 👎 esquecer) | `app/learning_engine.py` |
 | Leitura do Obsidian (a cada 2 min) | `app/claude_sync.py` |
 | Painel Núcleo | `app/static/index.html` |
 | Servidor MCP (10 ferramentas) | `app/mcp_server.py` — `python -m app.mcp_server` |
-| Testes (38) | `tests/` — `python -m pytest -q` |
+| Testes (73) | `tests/` — `python -m pytest -q` |
+
+## Arquivos de uso
+
+| Arquivo | Para quê |
+|---|---|
+| `instalar_master_ai.bat` | primeira instalação |
+| `iniciar_master_ai.bat` | liga o servidor e abre o painel |
+| `reiniciar_master_ai.bat` | desliga e liga de novo (depois de mudar o código ou o `.env`) |
+| `medir_memoria.bat` | mede se ele acha e responde certo; histórico em `avaliacao/historico.csv` |
+| `scripts/popular_conhecimento.py` | enche a memória com artigos (instalação nova) |
+| `scripts/indexar_vetores.py` | gera os vetores de uma vez (o servidor também faz sozinho) |
+| `scripts/ajustar_hibrido.py` | testa os ajustes da busca com as suas perguntas |
+| `scripts/reprocessar_obsidian.py` | faz reler todas as notas do Obsidian (servidor parado) |
 
 ## Configuração
 
