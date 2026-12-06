@@ -64,3 +64,16 @@ def test_texto_mudado_refaz_todos_os_pedacos_do_item(banco):
     s.commit()
     assert vetores.indexar_pendentes(s)["indexados"] == 1
     assert antes > 4 and vetores.status(s)["partes"] == 4  # 4 itens, 1 pedaço cada
+
+
+def test_localhost_vira_127_0_0_1(monkeypatch):
+    """No Windows "localhost" tenta o IPv6 antes e cada chamada ao Ollama perdia ~2 s."""
+    from app.config import ollama_url, settings
+
+    for antes, depois in [("http://localhost:11434/", "http://127.0.0.1:11434"),
+                          ("http://LOCALHOST:11434", "http://127.0.0.1:11434"),
+                          ("http://127.0.0.1:11434", "http://127.0.0.1:11434"),
+                          ("http://192.168.0.10:11434", "http://192.168.0.10:11434"),
+                          ("http://localhostx:11434", "http://localhostx:11434")]:
+        monkeypatch.setattr(settings, "ollama_base_url", antes)
+        assert ollama_url() == depois

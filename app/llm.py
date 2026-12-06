@@ -1,7 +1,7 @@
 import re
 from typing import Optional
 import httpx
-from .config import settings
+from .config import ollama_url, settings
 
 
 class LocalModelError(RuntimeError):
@@ -53,7 +53,7 @@ async def _generate_ollama(system_prompt: str, user_prompt: str, on_progress=Non
     }
     if settings.ollama_keep_alive:
         payload["keep_alive"] = settings.ollama_keep_alive
-    url = settings.ollama_base_url.rstrip("/") + "/api/chat"
+    url = ollama_url() + "/api/chat"
     timeout = httpx.Timeout(settings.ollama_timeout_seconds, connect=10.0)
     try:
         return await _ollama_request(url, payload, use_stream, on_progress, on_token, timeout)

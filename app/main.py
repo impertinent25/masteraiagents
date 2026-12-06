@@ -219,7 +219,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "2.9.0"}
+    return {"status": "ok", "service": settings.app_name, "version": "2.9.1"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
@@ -511,16 +511,17 @@ def knowledge_search(
     rrf_k: Optional[int] = None,
     limiar_hibrido: Optional[float] = None,
     vetor_relativo: Optional[float] = None,
+    peso_vetor: Optional[float] = None,
     session: Session = Depends(get_session),
 ):
-    """modo: auto (palavras + significado), palavras, hibrido. rrf_k, limiar_hibrido e vetor_relativo servem para ajuste fino."""
+    """modo: auto (palavras + significado), palavras, hibrido. rrf_k, limiar_hibrido, vetor_relativo e peso_vetor servem para ajuste fino."""
     from . import memory as _mem
 
     if modo not in ("auto", "palavras", "hibrido"):
         raise HTTPException(422, "modo deve ser auto, palavras ou hibrido")
     results = search_knowledge(
         session, q, squad_id=squad_id, validated_only=validated_only, limit=max(1, min(limit, 20)),
-        modo=modo, rrf_k=rrf_k, limiar_hibrido=limiar_hibrido, vetor_relativo=vetor_relativo,
+        modo=modo, rrf_k=rrf_k, limiar_hibrido=limiar_hibrido, vetor_relativo=vetor_relativo, peso_vetor=peso_vetor,
     )
     return {"query": q, "modo": modo, "count": len(results), "results": results,
             "falha_vetorial": _mem.ultima_falha_vetorial if modo != "palavras" else None}

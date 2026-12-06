@@ -1,3 +1,4 @@
+import re
 from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -6,7 +7,9 @@ class Settings(BaseSettings):
     app_name: str = "MASTER AI"
     database_url: str = "sqlite:///./master_ai.db"
     llm_provider: str = "ollama"
-    ollama_base_url: str = "http://localhost:11434"
+    # 127.0.0.1 e não "localhost": no Windows cada conexão nova a "localhost" tenta
+    # antes o IPv6 (::1), onde o Ollama não escuta, e perde ~2 s (ver ollama_url()).
+    ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"
     ollama_timeout_seconds: int = 240
     # Janela de contexto do modelo (tokens). 4096 cabe folgado num PC de 16 GB; máquina
@@ -42,3 +45,14 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def ollama_url() -> str:
+    """Endereço do Ollama sem a barra final, com "localhost" trocado por 127.0.0.1.
+
+    No Windows, cada conexão nova a "localhost" tenta primeiro o IPv6 (::1); o Ollama
+    escuta só em 127.0.0.1, então cada chamada perdia ~2 s esperando a recusa. Medido
+    no PC em 06/12: a avaliação da busca (410 consultas) levou 8 min, ~2 s por consulta.
+    """
+    base = (settings.ollama_base_url or "").rstrip("/")
+    return re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", base, flags=re.I)

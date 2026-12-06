@@ -1,7 +1,7 @@
 import time
 import httpx
 import psutil
-from .config import settings
+from .config import ollama_url, settings
 
 _cache_ps: dict = {"t": 0.0, "nomes": []}
 
@@ -12,7 +12,7 @@ def modelo_carregado(nome: str | None = None) -> bool:
     agora = time.monotonic()
     if agora - _cache_ps["t"] > 5:
         try:
-            r = httpx.get(settings.ollama_base_url.rstrip("/") + "/api/ps", timeout=1.0, trust_env=False)
+            r = httpx.get(ollama_url() + "/api/ps", timeout=1.0, trust_env=False)
             r.raise_for_status()
             _cache_ps["nomes"] = [m.get("name", "") for m in r.json().get("models", [])]
         except Exception:
@@ -33,7 +33,7 @@ def get_resource_snapshot() -> dict:
 
 
 async def check_ollama_ready() -> dict:
-    url = settings.ollama_base_url.rstrip("/") + "/api/tags"
+    url = ollama_url() + "/api/tags"
     try:
         async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
             r = await client.get(url)

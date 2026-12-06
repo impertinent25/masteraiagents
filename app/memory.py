@@ -266,6 +266,9 @@ LIMIAR_HIBRIDO = 0.35
 # (a fusão por posição sozinha deixava o 2º colocado entrar quase tão forte quanto o 1º,
 # mesmo sem nada a ver com a pergunta).
 VETOR_RELATIVO = 0.85
+# Peso da lista por significado na fusão (palavras = 1). Abaixo de 1 o significado entra
+# mais para achar o que as palavras não acham do que para reordenar o que elas já acham.
+PESO_VETOR = 1.0
 ultima_falha_vetorial: Optional[str] = None
 
 
@@ -294,6 +297,7 @@ def search_knowledge(
     rrf_k: Optional[int] = None,
     limiar_hibrido: Optional[float] = None,
     vetor_relativo: Optional[float] = None,
+    peso_vetor: Optional[float] = None,
 ) -> list[dict]:
     """modo: "auto" (palavras + significado quando houver vetores), "palavras" ou "hibrido"."""
     termos = termos_de_busca(query)
@@ -332,7 +336,8 @@ def search_knowledge(
             it = by_id.get(iid)
             if not it:
                 continue
-            fusao = (1.0 / (k + rank_p[iid] + 1) if iid in rank_p else 0.0) + (1.0 / (k + rank_v[iid] + 1) if iid in rank_v else 0.0)
+            pv = PESO_VETOR if peso_vetor is None else peso_vetor
+            fusao = (1.0 / (k + rank_p[iid] + 1) if iid in rank_p else 0.0) + (pv / (k + rank_v[iid] + 1) if iid in rank_v else 0.0)
             peso = PESO_FONTE.get(it.source_type, 1.0) * (1.0 if it.validated else 0.8)
             notas.append((fusao * peso, it, trechos.get(iid, "")))
         notas.sort(key=lambda x: -x[0])

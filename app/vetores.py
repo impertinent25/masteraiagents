@@ -27,7 +27,7 @@ import httpx
 from sqlalchemy import Column, LargeBinary, text
 from sqlmodel import Field, Session, SQLModel, select
 
-from .config import settings
+from .config import ollama_url, settings
 
 TEXTO_MAX = 1500  # (v2.8) caracteres do item que viravam o vetor único; mantido por compatibilidade
 PARTE_CHARS = 700  # tamanho de cada pedaço (igual ao trecho que vai para o modelo)
@@ -121,7 +121,7 @@ def embed(textos: list[str], timeout: float = 120.0) -> list[list[float]]:
     """Vetores normalizados para os textos, pelo /api/embed do Ollama."""
     if not textos:
         return []
-    url = settings.ollama_base_url.rstrip("/") + "/api/embed"
+    url = ollama_url() + "/api/embed"
     try:
         r = httpx.post(
             url,

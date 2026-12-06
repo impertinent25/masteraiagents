@@ -9,6 +9,7 @@ Ajustes testados (os mesmos parâmetros de /knowledge/search):
   rrf_k           peso da posição na fusão (menor = o 1º lugar de cada lista pesa mais)
   limiar_hibrido  corta resultados com nota abaixo de limiar x a do melhor
   vetor_relativo  da lista por significado só entra o que tem similaridade >= isto x a do 1º
+  peso_vetor      peso da lista por significado na fusão (palavras = 1)
 
 Resultado: deliverables/ajuste_hibrido_<data>.md, ordenado do melhor para o pior.
 
@@ -26,10 +27,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / "scripts"))
 
+# v2.9: rrf_k e limiar quase não mudaram nada (06/12); o que pesa é quanto o significado entra.
 GRADE = {
-    "rrf_k": [10, 30, 60],
-    "limiar_hibrido": [0.25, 0.35, 0.5],
-    "vetor_relativo": [0.75, 0.85, 0.92],
+    "rrf_k": [30, 60],
+    "limiar_hibrido": [0.35],
+    "vetor_relativo": [0.75, 0.85],
+    "peso_vetor": [0.25, 0.4, 0.55, 0.7, 1.0],
 }
 
 
@@ -41,13 +44,20 @@ def medir(session, perguntas, **kw) -> dict:
     for tipo in ("sua", "automática"):
         ps = [p for p in perguntas if p["tipo"] == tipo and not p.get("nao_sei")]
         nota = n_nota = trecho = 0
+        falhas = []
         for p in ps:
             hits = search_knowledge(session, p["q"], limit=3, **kw)
+            ok_nota = True
             if p.get("id"):
                 n_nota += 1
-                nota += any(h["id"] == p["id"] for h in hits)
-            trecho += any(_confere(p["esperado"], h["snippet"]) for h in hits)
-        out[tipo] = {"n": len(ps), "nota": nota / n_nota if n_nota else None, "trecho": trecho / len(ps) if ps else None}
+                ok_nota = any(h["id"] == p["id"] for h in hits)
+                nota += ok_nota
+            ok = any(_confere(p["esperado"], h["snippet"]) for h in hits)
+            trecho += ok
+            if not ok or not ok_nota:
+                falhas.append(f"{p['q'][:80]} -> {', '.join(h['title'][:40] for h in hits)}")
+        out[tipo] = {"n": len(ps), "nota": nota / n_nota if n_nota else None, "trecho": trecho / len(ps) if ps else None,
+                     "falhas": falhas}
     return out
 
 
@@ -76,10 +86,10 @@ def main() -> int:
         # aquece o cache das consultas (1 chamada ao bge-m3 por pergunta; depois é instantâneo)
         medir(s, perguntas, modo="hibrido")
         print(f"[ajuste] consultas no cache em {time.time() - t0:.0f}s", flush=True)
-        for k, lim, rel in itertools.product(*GRADE.values()):
-            r = medir(s, perguntas, modo="hibrido", rrf_k=k, limiar_hibrido=lim, vetor_relativo=rel)
-            linhas.append(("híbrido", k, lim, rel, r))
-            print(f"[ajuste] k={k:<3} limiar={lim:<4} rel={rel:<4} suas: nota {_pct(r['sua']['nota'])} trecho {_pct(r['sua']['trecho'])}"
+        for k, lim, rel, pv in itertools.product(*GRADE.values()):
+            r = medir(s, perguntas, modo="hibrido", rrf_k=k, limiar_hibrido=lim, vetor_relativo=rel, peso_vetor=pv)
+            linhas.append(("híbrido", k, lim, f"{rel} / peso {pv}", r))
+            print(f"[ajuste] k={k:<3} limiar={lim:<4} rel={rel:<4} peso={pv:<4} suas: nota {_pct(r['sua']['nota'])} trecho {_pct(r['sua']['trecho'])}"
                   f" | automáticas: nota {_pct(r['automática']['nota'])} trecho {_pct(r['automática']['trecho'])}", flush=True)
 
     def chave(l):
@@ -90,10 +100,13 @@ def main() -> int:
     ts = datetime.now().strftime("%Y-%m-%d_%H%M")
     md = [f"# Ajuste da busca híbrida — {ts}", "",
           f"{len(perguntas)} perguntas. Ordem: trecho certo nas suas perguntas, depois nota certa, depois as automáticas.", "",
-          "| modo | rrf_k | limiar | vetor_relativo | suas: nota | suas: trecho | automáticas: nota | automáticas: trecho |",
+          "| modo | rrf_k | limiar | vetor_relativo / peso_vetor | suas: nota | suas: trecho | automáticas: nota | automáticas: trecho |",
           "|---|---|---|---|---|---|---|---|"]
     for modo, k, lim, rel, r in linhas:
         md.append(f"| {modo} | {k} | {lim} | {rel} | {_pct(r['sua']['nota'])} | {_pct(r['sua']['trecho'])} | {_pct(r['automática']['nota'])} | {_pct(r['automática']['trecho'])} |")
+    for titulo, l in (("só palavras", next(x for x in linhas if x[0] == "só palavras")), ("melhor híbrido", next(x for x in linhas if x[0] == "híbrido"))):
+        md += ["", f"## Suas perguntas que falharam: {titulo} ({l[1]} / {l[2]} / {l[3]})", ""]
+        md += [f"- {f}" for f in l[4]["sua"]["falhas"]] or ["- nenhuma"]
     saida = RAIZ / "deliverables" / f"ajuste_hibrido_{ts}.md"
     saida.parent.mkdir(exist_ok=True)
     saida.write_text("\n".join(md) + "\n", encoding="utf-8")
