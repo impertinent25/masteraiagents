@@ -301,9 +301,9 @@ LIMIAR_HIBRIDO = 0.35
 VETOR_RELATIVO = 0.75
 # Peso da lista por significado na fusão (palavras = 1). Abaixo de 1 o significado entra
 # mais para achar o que as palavras não acham do que para reordenar o que elas já acham.
-# Ajuste medido no PC (06/12, 207 perguntas, scripts/ajustar_hibrido.py): peso 0.25,
+# Ajuste medido no PC (06/12, 209 perguntas, scripts/ajustar_hibrido.py, já com o glossário): peso 0.1,
 # corte 0.75 e RRF_K 30 foram os melhores; rrf_k e limiar quase não mudaram nada.
-PESO_VETOR = 0.25
+PESO_VETOR = 0.1
 ultima_falha_vetorial: Optional[str] = None
 
 
