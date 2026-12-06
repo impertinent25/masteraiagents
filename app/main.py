@@ -32,7 +32,7 @@ from .db import (
     recover_interrupted_missions,
     get_next_eligible_mission,
 )
-from .squads import public_squads, route_objective, get_squad
+from .squads import public_squads, route_objective, get_squad, ids_do_modo, modo_id
 from .orchestrator import execute_mission_record, review_mission_record, chat_mission_record
 from .resources import check_ollama_ready, can_run_llm_safely
 from .worker import worker
@@ -219,7 +219,7 @@ def dashboard():
 
 @app.get("/health", tags=["Sistema & Saúde"], summary="Verifica se a API está online")
 def health():
-    return {"status": "ok", "service": settings.app_name, "version": "2.9.3"}
+    return {"status": "ok", "service": settings.app_name, "version": "3.0.0"}
 
 
 @app.get("/squads", tags=["Squads & Missões"], summary="Lista os 12 squads especializados e seus líderes")
@@ -512,9 +512,11 @@ def knowledge_search(
     limiar_hibrido: Optional[float] = None,
     vetor_relativo: Optional[float] = None,
     peso_vetor: Optional[float] = None,
+    pesquisa: Optional[bool] = None,
     session: Session = Depends(get_session),
 ):
-    """modo: auto (palavras + significado), palavras, hibrido. rrf_k, limiar_hibrido, vetor_relativo e peso_vetor servem para ajuste fino."""
+    """modo: auto (palavras + significado), palavras, hibrido. rrf_k, limiar_hibrido, vetor_relativo e peso_vetor servem para ajuste fino.
+    pesquisa: true inclui os artigos científicos; vazio = só quando a pergunta pede (artigo, pesquisa, paper...)."""
     from . import memory as _mem
 
     if modo not in ("auto", "palavras", "hibrido"):
@@ -522,6 +524,7 @@ def knowledge_search(
     results = search_knowledge(
         session, q, squad_id=squad_id, validated_only=validated_only, limit=max(1, min(limit, 20)),
         modo=modo, rrf_k=rrf_k, limiar_hibrido=limiar_hibrido, vetor_relativo=vetor_relativo, peso_vetor=peso_vetor,
+        pesquisa=pesquisa,
     )
     return {"query": q, "modo": modo, "count": len(results), "results": results,
             "falha_vetorial": _mem.ultima_falha_vetorial if modo != "palavras" else None}
@@ -558,7 +561,7 @@ def validate_knowledge(item_id: int, payload: KnowledgeValidateRequest, session:
 def list_episodic_memory(squad_id: Optional[str] = None, limit: int = 20, session: Session = Depends(get_session)):
     stmt = select(EpisodicMemory)
     if squad_id:
-        stmt = stmt.where(EpisodicMemory.squad_id == squad_id)
+        stmt = stmt.where(EpisodicMemory.squad_id.in_(ids_do_modo(squad_id)))
     rows = session.exec(stmt.order_by(EpisodicMemory.id.desc()).limit(max(1, min(limit, 50)))).all()
     return rows
 
@@ -567,7 +570,7 @@ def list_episodic_memory(squad_id: Optional[str] = None, limit: int = 20, sessio
 def create_procedural_memory(payload: ProceduralCreate, session: Session = Depends(get_session)):
     if not get_squad(payload.squad_id):
         raise HTTPException(400, f"Squad inválido: {payload.squad_id}")
-    proc = ProceduralMemory(squad_id=payload.squad_id, title=payload.title, checklist=payload.checklist, approved=True)
+    proc = ProceduralMemory(squad_id=modo_id(payload.squad_id), title=payload.title, checklist=payload.checklist, approved=True)
     session.add(proc)
     session.commit()
     session.refresh(proc)
@@ -580,7 +583,7 @@ def create_procedural_memory(payload: ProceduralCreate, session: Session = Depen
 def list_procedural_memory(squad_id: Optional[str] = None, session: Session = Depends(get_session)):
     stmt = select(ProceduralMemory)
     if squad_id:
-        stmt = stmt.where(ProceduralMemory.squad_id == squad_id)
+        stmt = stmt.where(ProceduralMemory.squad_id.in_(ids_do_modo(squad_id)))
     return session.exec(stmt.order_by(ProceduralMemory.id.desc())).all()
 
 

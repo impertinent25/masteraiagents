@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, create_engine
 import app.db as db_module
 from app.main import app
-from app.squads import SQUADS
+from app.squads import TEMAS_PESQUISA as SQUADS  # v3.0: temas de pesquisa (12)
 from app.research import (
     RESEARCH_PLANS,
     parse_arxiv_xml,

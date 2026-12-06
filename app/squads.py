@@ -14,7 +14,66 @@ class Squad:
     system_prompt: str
 
 
+# v3.0: os 12 squads viraram 4 MODOS. Eram 12 textos de apresentação na frente do mesmo
+# modelo; "allowed_tools" nunca foram usados e os "especialistas" eram só nomes no prompt.
+# Os modos mudam o que importa: como responder (direto e com fonte, plano, código, crítica).
+# Os 12 temas antigos ficam em TEMAS_PESQUISA (coleta de artigos e consolidação) e os ids
+# antigos continuam valendo (missões antigas, chamadas pela API e pelo MCP): ver ALIAS_ANTIGO.
 SQUADS = [
+    Squad(
+        "memoria",
+        "Memória",
+        "Perguntas sobre os projetos, notas e decisões do Hagy, e perguntas gerais rápidas.",
+        ("lembrar", "decidimos", "nota", "obsidian", "qual", "onde"),
+        "Memória",
+        (),
+        (),
+        "revisar",
+        "Responda direto, em poucas linhas, com o que está nas referências e cite a fonte [Fonte #id]. "
+        "Se a pergunta for sobre os projetos, notas ou dados do Hagy e não estiver nas referências, diga que não "
+        "encontrou. Pergunta geral (fora dos projetos dele) pode ser respondida com o seu conhecimento.",
+    ),
+    Squad(
+        "planejar",
+        "Planejar",
+        "Ideias, projetos, próximos passos, arquitetura, produto, design e organização.",
+        ("plano", "ideia", "projeto", "arquitetura", "produto", "design"),
+        "Planejar",
+        (),
+        (),
+        "revisar",
+        "Entregue algo concreto e curto: objetivo em uma linha, passos numerados (o primeiro deve dar para "
+        "fazer hoje), o que precisa decidir e os riscos principais. Use as notas do Hagy como contexto e "
+        "diga quais premissas assumiu. Sem prazos de meses, reuniões ou equipe.",
+    ),
+    Squad(
+        "codigo",
+        "Código",
+        "Programar, depurar, explicar erros, automatizar, APIs, servidores, modelos locais.",
+        ("código", "erro", "python", "script", "api", "bug"),
+        "Código",
+        (),
+        (),
+        "revisar",
+        "Entregue código que roda, completo e mínimo, dizendo em que arquivo vai e como testar. "
+        "Ao explicar um erro, diga a causa provável primeiro e depois a correção. Não invente funções, "
+        "bibliotecas ou caminhos; se faltar informação, diga qual e assuma o mais simples.",
+    ),
+    Squad(
+        "revisar",
+        "Revisar",
+        "Revisar, criticar e conferir algo pronto: texto, código, plano; segurança e riscos.",
+        ("revisar", "revise", "avaliar", "segurança", "risco", "problema"),
+        "Revisar",
+        (),
+        (),
+        "planejar",
+        "Liste os problemas do mais grave para o menos grave, cada um com onde está e como corrigir. "
+        "Separe erro de gosto. Termine com um veredito de uma linha. Se estiver bom, diga que está bom.",
+    ),
+]
+
+TEMAS_PESQUISA = [
     Squad(
         "ai_llm",
         "Fundamentos de IA e LLMs",
@@ -150,8 +209,36 @@ SQUADS = [
 ]
 
 
+
+# id antigo (12 squads, até a v2.9.3) -> modo
+ALIAS_ANTIGO = {
+    "ai_llm": "codigo", "apis_prompting": "codigo", "mcp": "codigo", "agents": "codigo",
+    "devops_aiops": "codigo", "ux_ui": "planejar", "project_management": "planejar",
+    "architecture": "planejar", "product_saas": "planejar", "data_finetuning": "memoria",
+    "research_career": "memoria", "security_governance": "revisar",
+}
+
+
+def modo_id(squad_id: str | None) -> str | None:
+    """Id do modo para um id de modo ou de squad antigo (None continua None)."""
+    if not squad_id:
+        return squad_id
+    return ALIAS_ANTIGO.get(squad_id, squad_id)
+
+
+def ids_do_modo(squad_id: str | None) -> list[str]:
+    """O modo e todos os ids antigos que viram ele (para buscar registros gravados antes da v3.0)."""
+    m = modo_id(squad_id)
+    return [m] + [antigo for antigo, novo in ALIAS_ANTIGO.items() if novo == m]
+
+
 def get_squad(squad_id: str) -> Squad | None:
-    return next((s for s in SQUADS if s.id == squad_id), None)
+    alvo = modo_id(squad_id)
+    return next((s for s in SQUADS if s.id == alvo), None)
+
+
+def get_tema(tema_id: str) -> Squad | None:
+    return next((t for t in TEMAS_PESQUISA if t.id == tema_id), None)
 
 
 def public_squads():
@@ -166,79 +253,51 @@ def public_squads():
     ]
 
 
-# Vocabulário de roteamento (v2.7). Sem acento e em minúsculas; termo terminado em "*"
-# casa pelo começo da palavra ("integra*" pega integrar/integração). Palavra forte (peso 2)
-# indica a intenção do pedido; fraca (peso 1) só ajuda a desempatar. Antes o roteamento
-# contava pedaços de palavra ("ui" casava dentro de "construir", "api" dentro de
-# "capital") e acertava 56% dos pedidos de teste (21% em frases novas).
+# Roteamento dos modos (v3.0). Sem acento e em minúsculas; termo terminado em "*" casa pelo
+# começo da palavra. Forte = 2, fraca = 1; sem nenhuma palavra forte fica no modo padrão
+# (memoria). Empate: a ordem abaixo (revisar > codigo > planejar > memoria), porque
+# "revise este código" é revisão e "qual a melhor forma de fazer X em python" é código.
 ROTEAMENTO: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "ai_llm": (
-        ("llm*", "transformer*", "quantiza*", "rede neural", "redes neurais", "machine learning", "deep learning",
-         "ollama", "qwen*", "llama*", "mistral", "deepseek*", "gguf", "modelo local", "modelos locais", "inferencia",
-         "placa de video", "vram", "gpu", "parametros", "bilhoes de parametros", "raciocinio"),
-        ("modelo*", "embedding*", "atencao", "ia"),
+    "revisar": (
+        ("revis*", "revise", "critiq*", "critica*", "avali*", "audit*", "confer*", "seguranc*", "vulnerab*",
+         "risco*", "o que esta errado", "tem algum problema", "pontos fracos", "melhore este", "melhore esse",
+         "feedback", "esta bom", "ficou bom", "esta certo", "invad*", "vazad*", "vazamento", "privacidade",
+         "permiss*"),
+        ("analis*", "senha*", "proteg*", "corrig*", "este texto", "esse texto", "este codigo", "esse codigo"),
     ),
-    "apis_prompting": (
-        ("prompt*", "ocr", "multimodal*", "tokens", "latencia", "few-shot", "template*", "chaining", "alucina*",
-         "inventar", "instrucoes de sistema", "instrucao de sistema", "system prompt", "demorando", "custo de tokens"),
-        ("api", "apis", "openai", "anthropic", "gemini", "custo*", "resposta*", "assistente"),
+    "codigo": (
+        ("codigo*", "program*", "script*", "funcao", "funcoes", "bug*", "erro*", "debug*", "traceback", "exception",
+         "python", "javascript", "typescript", "html", "css", "sql", "regex", "endpoint*", "docker*", "deploy*",
+         "pytest", "compil*", "nao funciona", "nao roda", "nao abre", "travou", "godot", "gdscript", "fastapi",
+         "react", "node", "npm", "pip", "venv", "powershell", ".bat", "terminal", "json", "github actions",
+         "commit", "refator*", "implement*", "automatiz*", "instal*", "integra*", "conect*", "ocr", "extrair",
+         "template*", "prompt*", "instruc* de sistema", "dataset*", "jsonl", "fine-tuning", "lora", "treinar",
+         "embedding*", "busca semantica", "indexar", "dedupl*", "latencia", "logs", "monitor*", "alerta*",
+         "rollback", "guardrail*", "readme", "documentacao", "loop*", "recuperacao"),
+        ("servidor", "rodar", "biblioteca*", "modelo local", "banco de dados", "sqlite", "git", "api", "apis",
+         "mcp", "ollama", "quantiza*", "gpu", "vram", "agente*"),
     ),
-    "mcp": (
-        ("mcp", "model context protocol", "conector*", "conectar", "integra*", "crm", "erp", "webhook*", "oauth"),
-        ("servidor", "tool*", "ferramenta*", "google drive", "notion", "slack", "telegram", "planilha*", "api"),
+    "planejar": (
+        ("plan*", "roadmap", "ideia*", "estrategi*", "organiz*", "prioriz*", "cronograma", "proximo* passo*",
+         "por onde comec*", "como comec*", "arquitetura*", "mvp", "monetiz*", "lancar", "lancamento", "negocio*",
+         "backlog", "sprint*", "brainstorm*", "proposta", "design", "ux", "ui", "interface*", "layout*", "tela*",
+         "wireframe*", "prototip*", "dashboard*", "estrutur*", "fases", "etapas", "como criar", "como fazer",
+         "como montar", "como melhorar", "melhorias", "o que falta", "desenh*", "system design", "trade-off*",
+         "monolito", "microsservi*", "separar", "requisito*", "tarefas", "historias", "estime", "cobrar",
+         "assinatura*", "mercado", "clientes", "valide", "portfolio", "linkedin", "texto para", "bonit*"),
+        ("projeto*", "produto*", "app", "aplicativo*", "jogo", "site", "feature*", "objetivo*", "visual*"),
     ),
-    "agents": (
-        ("multiagente*", "multi-agente*", "langgraph", "react", "planner", "executor", "loop*", "orquestra*", "autonom*",
-         "reflection", "crewai", "autogen",),
-        ("agente*", "memoria*", "etapas", "missao", "missoes"),
-    ),
-    "ux_ui": (
-        ("ux", "ui", "interface*", "frontend", "figma", "usabilidade", "layout*", "tela", "telas", "botao", "botoes",
-         "prototip*", "acessibilidade", "contraste", "wireframe*", "design system", "responsiv*", "tema escuro",
-         "dashboard*", "arte*", "assets", "logo*", "interativ*", "intuitiv*", "animac*", "icone*"),
-        ("pagina*", "site", "formulario*", "visual*", "cores", "design", "bonito", "celular", "painel", "react.js", "reactjs"),
-    ),
-    "devops_aiops": (
-        ("devops", "kubernetes", "k8s", "terraform", "ci/cd", "docker*", "deploy*", "observabilidade", "monitora*",
-         "logs", "alerta*", "vercel", "github actions", "infraestrutura", "producao", "caiu", "fora do ar", "rollback",
-         "backup*", "uptime", "travar", "reinicio"),
-        ("servidor", "nuvem", "cloud", "no ar", "automatiz*"),
-    ),
-    "project_management": (
-        ("backlog", "roadmap", "cronograma*", "okr*", "rice", "wsjf", "prioriz*", "sprint*",
-         "quebre", "prazo*", "risco*", "historias", "estime", "entregas", "planejar"),
-        ("projeto*", "planej*", "ideias", "proxima versao", "feature", "requisito*", "melhoria*", "tarefa*"),
-    ),
-    "architecture": (
-        ("arquitetura*", "system design", "trade-off*", "trade off", "monolito", "microsservi*", "escal*",
-         "componentes"),
-        ("design", "componente*", "banco", "fila*", "sistema", "backend"),
-    ),
-    "data_finetuning": (
-        ("rag", "dataset*", "jsonl", "fine-tuning", "finetun*", "lora", "pgvector", "embedding*", "busca semantica",
-         "recuperacao", "dedupl*", "vetor*", "vetorial", "chunk*", "pedacos", "indexar", "treinar o modelo",
-         "obsidian", "segundo cerebro", "base de conhecimento", "ingest*", "aprend*", "aliment*"),
-        ("dados", "trein*", "indice*", "busca", "pipeline", "conhecimento", "notas"),
-    ),
-    "security_governance": (
-        ("seguranc*", "governanc*", "compliance", "conformidade", "lgpd", "gdpr", "rbac", "privacidade", "auditoria",
-         "guardrail*", "senha*", "vazad*", "vazamento", "segredo*", "permiss*", "proteg*", "invad*", "invas*",
-         "ataque*", "criptograf*", "tunel"),
-        ("acesso", "acessar", "de fora", "chave*"),
-    ),
-    "product_saas": (
-        ("saas", "microsaas", "micro-saas", "mvp", "assinatura*", "cobrar", "monetiz*", "mercado", "cliente*",
-         "pagantes", "preco*", "pricing", "plano premium", "lancar", "negocio*"),
-        ("produto*", "app", "vender", "valide", "ideia", "aplicativo*"),
-    ),
-    "research_career": (
-        ("pesquis*", "artigo*", "paper*", "carreira", "portfolio", "curriculo", "emprego", "documentacao",
-         "documente", "readme", "referencia*", "cientific*", "arxiv", "estado da arte", "linkedin"),
-        ("github", "resum*", "texto", "recentes"),
+    "memoria": (
+        ("lembr*", "decidimos", "decidi", "decidiu", "ficou", "fica", "ficam", "anotei", "anotado", "registr*",
+         "obsidian", "segundo cerebro", "minhas notas", "minha nota", "o que eu", "o que o hagy", "do hagy",
+         "da hagy", "qual e o", "qual e a", "qual foi", "quais foram", "quando", "quantos", "quantas",
+         "em que", "em qual", "onde", "por que", "explique", "explica", "como funciona*", "o que e", "o que sao",
+         "compare", "diferenca*", "vale a pena", "resum*", "pesquis*", "artigo*", "paper*"),
+        ("qual", "quais", "meu", "minha", "meus", "minhas", "nota*"),
     ),
 }
 
-_ROTA_PADRAO = "agents"
+_ROTA_PADRAO = "memoria"
 
 
 def _sem_acento(texto: str) -> str:

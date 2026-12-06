@@ -20,7 +20,7 @@ from .llm import configured_providers
 MCP_TOOLS = [
     {
         "name": "master_ai_list_squads",
-        "description": "Lista os 12 squads especializados do MASTER AI, seus líderes, especialistas e missões.",
+        "description": "Lista os 4 modos do MASTER AI (memoria, planejar, codigo, revisar) e o que cada um faz.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -30,7 +30,7 @@ MCP_TOOLS = [
             "type": "object",
             "properties": {
                 "objective": {"type": "string", "description": "Objetivo claro da missão"},
-                "squad_id": {"type": "string", "description": "ID opcional do squad (ex: agents, ux_ui, mcp)"},
+                "squad_id": {"type": "string", "description": "Modo opcional: memoria, planejar, codigo ou revisar (vazio = escolhe sozinho)"},
                 "risk": {"type": "string", "enum": ["low", "medium", "high", "critical"], "default": "low"},
                 "priority": {"type": "string", "enum": ["low", "normal", "high", "urgent"], "default": "normal"},
                 "provider": {"type": "string", "enum": ["ollama", "openai", "gemini", "anthropic"]},
@@ -49,20 +49,54 @@ MCP_TOOLS = [
     },
     {
         "name": "master_ai_search_knowledge",
-        "description": "Busca na base de conhecimento local (SQLite FTS5 / 279+ artigos) retornando citações.",
+        "description": "Busca na memória local do Hagy (notas do Obsidian, sessões do Claude, decisões), por palavra e por significado, com o trecho e a citação [Fonte #id]. Artigos científicos só entram com pesquisa=true ou se a pergunta pedir.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {"type": "string"},
-                "squad_id": {"type": "string"},
                 "limit": {"type": "integer", "default": 5},
+                "pesquisa": {"type": "boolean", "description": "Incluir artigos científicos (arXiv/OpenAlex)"},
             },
             "required": ["query"],
         },
     },
     {
+        "name": "master_ai_perguntar",
+        "description": "Pergunta ao modelo local do MASTER AI (Ollama), que responde com a memória do Hagy e cita as fontes. Não grava missão nem aprendizado. Grátis e offline; bom para perguntas sobre os projetos dele.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pergunta": {"type": "string"},
+                "modelo": {"type": "string", "description": "Modelo do Ollama (vazio = padrão do .env)"},
+            },
+            "required": ["pergunta"],
+        },
+    },
+    {
+        "name": "master_ai_registrar_memoria",
+        "description": "Grava direto na memória do MASTER AI uma decisão, fato ou aprendizado (vale na hora, sem esperar a leitura do Obsidian). Mesmo título atualiza o registro. Use para o que o Hagy decidiu ou pediu para lembrar.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "titulo": {"type": "string"},
+                "conteudo": {"type": "string"},
+                "projeto": {"type": "string", "description": "Projeto relacionado (opcional)"},
+            },
+            "required": ["titulo", "conteudo"],
+        },
+    },
+    {
+        "name": "master_ai_esquecer_memoria",
+        "description": "Apaga da memória um registro feito com master_ai_registrar_memoria (pelo id). Só registros feitos por essa ferramenta podem ser apagados por aqui.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"item_id": {"type": "integer"}},
+            "required": ["item_id"],
+        },
+    },
+    {
         "name": "master_ai_research_discover",
-        "description": "Coleta artigos científicos no arXiv/OpenAlex para um squad e deduplica no banco.",
+        "description": "Coleta artigos científicos no arXiv/OpenAlex para um dos 12 temas de pesquisa (ex.: agents, data_finetuning, ai_llm) e deduplica no banco.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -109,6 +143,62 @@ MCP_TOOLS = [
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
+
+
+TAG_REGISTRO_MCP = "registro_mcp"
+
+
+def registrar_memoria(titulo: str, conteudo: str, projeto: str | None = None) -> dict[str, Any]:
+    """Grava (ou atualiza, pelo título) um registro do Claude na memória, já validado e coletivo."""
+    from .memory import KnowledgeItem, _sync_fts, add_knowledge_item
+
+    titulo = titulo.strip()[:200]
+    conteudo = conteudo.strip()
+    if not titulo or not conteudo:
+        raise ValueError("titulo e conteudo são obrigatórios")
+    titulo_item = f"[Claude] {titulo}"
+    corpo = (f"Origem: Claude (registro direto pelo MCP)\nProjeto: {projeto}\n\n" if projeto else
+             "Origem: Claude (registro direto pelo MCP)\n\n") + conteudo
+    with Session(db_module.engine) as session:
+        from sqlmodel import select
+
+        it = session.exec(select(KnowledgeItem).where(
+            KnowledgeItem.title == titulo_item, KnowledgeItem.tags.contains(TAG_REGISTRO_MCP)
+        )).first()
+        if it:
+            it.content = corpo
+            session.add(it)
+            session.commit()
+            session.refresh(it)
+            _sync_fts(session, it)
+            session.commit()
+            acao = "atualizado"
+        else:
+            it = add_knowledge_item(session, KnowledgeItem(
+                title=titulo_item, content=corpo, source_type="claude_session", domain="memoria",
+                scope="collective", validated=True, confidence=0.9,
+                tags=",".join(t for t in ("claude", TAG_REGISTRO_MCP, (projeto or "").strip()) if t),
+            ))
+            acao = "criado"
+        record_event(session, "memoria_registrada_mcp", f"item={it.id}; {acao}; titulo={titulo[:80]}")
+        return {"item_id": it.id, "acao": acao, "citacao": f"[Fonte #{it.id}]"}
+
+
+def esquecer_memoria(item_id: int) -> dict[str, Any]:
+    from sqlalchemy import text as _text
+    from .memory import KnowledgeItem
+
+    with Session(db_module.engine) as session:
+        it = session.get(KnowledgeItem, item_id)
+        if not it:
+            return {"apagado": False, "motivo": "não existe"}
+        if TAG_REGISTRO_MCP not in (it.tags or ""):
+            return {"apagado": False, "motivo": "só registros feitos por master_ai_registrar_memoria podem ser apagados por aqui"}
+        session.connection().execute(_text("DELETE FROM knowledge_fts WHERE item_id = :i"), {"i": item_id})
+        session.delete(it)
+        session.commit()
+        record_event(session, "memoria_esquecida_mcp", f"item={item_id}")
+        return {"apagado": True, "item_id": item_id}
 
 
 async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -215,10 +305,22 @@ async def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> d
             res = search_knowledge(
                 session,
                 str(args["query"]),
-                squad_id=args.get("squad_id"),
                 limit=max(1, min(int(args.get("limit", 5)), 15)),
+                pesquisa=args.get("pesquisa"),
             )
             return {"count": len(res), "results": res}
+
+    if name == "master_ai_perguntar":
+        from .orchestrator import responder_sem_registrar
+
+        with Session(db_module.engine) as session:
+            return await responder_sem_registrar(session, str(args["pergunta"]), ollama_model=args.get("modelo") or None)
+
+    if name == "master_ai_registrar_memoria":
+        return registrar_memoria(str(args["titulo"]), str(args["conteudo"]), args.get("projeto"))
+
+    if name == "master_ai_esquecer_memoria":
+        return esquecer_memoria(int(args["item_id"]))
 
     if name == "master_ai_research_discover":
         sq = args.get("squad_id", "agents")

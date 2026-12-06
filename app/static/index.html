@@ -304,7 +304,7 @@ details.int li.e{color:var(--err2)}
 <div class="app">
   <header class="topo">
     <div>
-      <div class="sub">// orquestrador local · 12 squads · núcleo</div>
+      <div class="sub">// assistente local · 4 modos · núcleo</div>
       <h1><button class="menu" type="button" id="b-menu" aria-label="Abrir conversas">≡</button>MASTER<span class="cur" aria-hidden="true">▌</span>AI</h1>
     </div>
     <div class="hd-r">
@@ -333,7 +333,7 @@ details.int li.e{color:var(--err2)}
       </div>
       <div class="convs" id="convs"></div>
       <div class="abas" id="abas">
-        <button type="button" data-p="squads" aria-pressed="false">squads</button>
+        <button type="button" data-p="squads" aria-pressed="false">modos</button>
         <button type="button" data-p="base" aria-pressed="false">base</button>
         <button type="button" data-p="entregaveis" aria-pressed="false">entregáveis</button>
         <button type="button" data-p="claude" aria-pressed="false">caixa do claude</button>
@@ -366,7 +366,7 @@ details.int li.e{color:var(--err2)}
             </div>
           </div>
           <div class="opcoes" id="opcoes">
-            <button type="button" data-o="squad" aria-haspopup="true" aria-expanded="false">squad:<b>auto</b></button>
+            <button type="button" data-o="squad" aria-haspopup="true" aria-expanded="false">modo:<b>auto</b></button>
             <button type="button" data-o="modelo" aria-haspopup="true" aria-expanded="false">modelo:<b>padrão</b></button>
             <button type="button" data-o="prov" aria-haspopup="true" aria-expanded="false">provedor:<b>ollama</b></button>
             <button type="button" data-o="exec" aria-haspopup="true" aria-expanded="false">executor:<b>master_ai</b></button>
@@ -377,7 +377,7 @@ details.int li.e{color:var(--err2)}
         </div>
       </div>
       <section class="sobre" id="sobre" aria-label="Painel">
-        <header><h2 id="sobre-t">squads</h2><button class="btn" type="button" id="b-fecha-sobre">[ fechar ]</button></header>
+        <header><h2 id="sobre-t">modos</h2><button class="btn" type="button" id="b-fecha-sobre">[ fechar ]</button></header>
         <div class="conteudo" id="sobre-c"></div>
       </section>
     </main>
@@ -405,8 +405,12 @@ const REDUZ = matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (new URLSearchParams(location.search).get("tema") === "vault") document.body.classList.add("vault");
 const COR = () => { const cs = getComputedStyle(document.body); return { m: cs.getPropertyValue("--matrix").trim(), m2: cs.getPropertyValue("--matrix2").trim(), v: cs.getPropertyValue("--vio").trim(), e: cs.getPropertyValue("--err").trim() }; };
 
-const CURTO = { ai_llm:"ia e llms", apis_prompting:"apis e prompts", mcp:"mcp", agents:"agentes", ux_ui:"ux/ui", devops_aiops:"devops", project_management:"gestão", architecture:"arquitetura", data_finetuning:"dados e rag", security_governance:"segurança", product_saas:"produto/saas", research_career:"pesquisa" };
-const ORDEM_SQUADS = Object.keys(CURTO);
+/* v3.0: 4 modos (eram 12 squads). As 12 arestas do cubo continuam: cada modo ocupa 3 (i, i+4, i+8). */
+const CURTO = { memoria:"memória", planejar:"planejar", codigo:"código", revisar:"revisar" };
+const ORDEM_MODOS = Object.keys(CURTO);
+const ORDEM_SQUADS = Array.from({ length:12 }, (_, i) => ORDEM_MODOS[i % 4]);
+const ALIAS_ANTIGO = { ai_llm:"codigo", apis_prompting:"codigo", mcp:"codigo", agents:"codigo", devops_aiops:"codigo", ux_ui:"planejar", project_management:"planejar", architecture:"planejar", product_saas:"planejar", data_finetuning:"memoria", research_career:"memoria", security_governance:"revisar" };
+const modoDe = id => ALIAS_ANTIGO[id] || id;
 const ESTAGIO = { routing:"ROTEANDO", rag_retrieval:"MEMÓRIA", llm_inference:"INFERÊNCIA", cross_review:"REVISÃO" };
 
 const S = {
@@ -1236,15 +1240,15 @@ function girar(dt){
   if (Math.abs(Cubo.vx) < 0.0005) Cubo.rx += (-0.52 - Cubo.rx) * Math.min(1, dt * 1.2);
   Cubo.vx *= .88; Cubo.vy *= .9;
 }
-function statsSquad(id){ const ms = S.missions.filter(m => m.squad_id === id); return { n: ms.length, real: ms.filter(m => classe(m) === "real").length, sim: ms.filter(m => classe(m) === "sim").length }; }
+function statsSquad(id){ const ms = S.missions.filter(m => modoDe(m.squad_id) === id); return { n: ms.length, real: ms.filter(m => classe(m) === "real").length, sim: ms.filter(m => classe(m) === "sim").length }; }
 function dicaAresta(i, e){
   const el = $("dica-cubo");
   if (i < 0 || !e){ el.style.display = "none"; return; }
   const id = ORDEM_SQUADS[i], s = statsSquad(id), sq = S.squads.find(x => x.id === id);
-  el.textContent = `> squad: ${CURTO[id]}\n  líder: ${sq ? sq.leader : "-"}\n  missões: ${s.n}  reais: ${s.real}  simuladas: ${s.sim}\n  clique para fixar`;
+  el.textContent = `> modo: ${CURTO[id]}\n  ${sq ? sq.mission : ""}\n  conversas: ${s.n}  reais: ${s.real}  simuladas: ${s.sim}\n  clique para fixar`;
   el.style.display = "block"; el.style.left = Math.min(innerWidth - 330, e.clientX + 16) + "px"; el.style.top = Math.min(innerHeight - 110, e.clientY + 16) + "px";
 }
-function clicarAresta(i){ const id = ORDEM_SQUADS[i]; if (!id) return; S.op.squad = id; pintarOpcoes(); toast(`Squad fixado: ${CURTO[id]}`); }
+function clicarAresta(i){ const id = ORDEM_SQUADS[i]; if (!id) return; S.op.squad = id; pintarOpcoes(); toast(`Modo fixado: ${CURTO[id]}`); }
 
 /* laço único de animação, 30 fps, pausa com aba oculta */
 let ult = performance.now(), FALHAS = 0;
@@ -1273,9 +1277,9 @@ function linhaCubo(){
     el.textContent = `${ESTAGIO[m.stage]} · ${CURTO[sq] || sq || "orquestrador"} · ${mod}${m.stage === "llm_inference" && S.tokens ? ` · ${S.tokens} tokens` : ""}`;
     return;
   }
-  el.textContent = `OCIOSO · ${S.squads.length || 12} squads conectados`;
+  el.textContent = `OCIOSO · ${S.squads.length || 4} modos prontos`;
 }
-const sqDe = m => m ? (ORDEM_SQUADS.includes(m.source) ? m.source : ORDEM_SQUADS.includes(m.target) ? m.target : null) : null;
+const sqDe = m => m ? (ORDEM_SQUADS.includes(modoDe(m.source)) ? modoDe(m.source) : ORDEM_SQUADS.includes(modoDe(m.target)) ? modoDe(m.target) : null) : null;
 function bloqueado(){ const s = S.sys; if (!s) return false; const prov = S.op.prov || "ollama"; return prov === "ollama" && (!s.ollama?.online || !s.safe_for_llm); }
 function aplicarMente(){
   const m = S.mind;
@@ -1324,7 +1328,7 @@ function seal(cls, t, p){ const el = $("seal"); el.className = "seal" + (cls ? "
 function pintarKv(){
   const m = S.mind, sq = sqDe(m), tot = S.missions.length, real = S.missions.filter(x => classe(x) === "real").length, sim = S.missions.filter(x => classe(x) === "sim").length;
   const dec = S.enviando && S.t0 ? Math.round((performance.now() - S.t0) / 1000) + "s" : "–";
-  const L = [["squad", CURTO[sq] || sq || "–"], ["modelo", S.op.modelo || "qwen2.5:7b"], ["estágio", m && ESTAGIO[m.stage] ? ESTAGIO[m.stage].toLowerCase() : "ocioso"], ["tokens", S.tokens || "–"], ["tempo", dec], ["reais / simuladas", `${real} / ${sim} de ${tot}`]];
+  const L = [["modo", CURTO[sq] || sq || "–"], ["modelo", S.op.modelo || "qwen2.5:7b"], ["estágio", m && ESTAGIO[m.stage] ? ESTAGIO[m.stage].toLowerCase() : "ocioso"], ["tokens", S.tokens || "–"], ["tempo", dec], ["reais / simuladas", `${real} / ${sim} de ${tot}`]];
   $("kv").innerHTML = L.map(([k, v]) => `<div class="l"><span>${k}</span><span>${esc(v)}</span></div>`).join("");
 }
 function pintarFaixa(){
@@ -1402,7 +1406,7 @@ function bolhaIa(m, st, ultimo){
   const sim = (st ? (st.status || "").includes("simulated") || /^Simula/.test(st.output || "") : classe(m) === "sim");
   const fal = !st && classe(m) === "falha";
   const ms = st && /•\s*(\d+)ms/.exec(st.title || ""); const dur = ms ? (ms[1] / 1000).toFixed(0) + "s" : "";
-  const quem = st && st.role && !/^(user|Orquestrador)/.test(st.role) ? st.role : (CURTO[m.squad_id] || m.squad_id);
+  const quem = st && st.role && !/^(user|Orquestrador)/.test(st.role) ? st.role : (CURTO[modoDe(m.squad_id)] || m.squad_id);
   const exec = st && /^(claude|antigravity)$/.test(st.role) ? st.role : null;
   const mod = exec ? exec : sim ? "sem modelo" : st ? (m.ollama_model || (m.provider && m.provider !== "ollama" ? m.provider : "qwen2.5:7b")) : (m.mode && m.mode !== "ollama" ? m.mode : (m.ollama_model || "qwen2.5:7b"));
   const selo = sim ? `<span class="selo sim">SIMULADO</span>` : fal ? `<span class="selo sim">FALHOU</span>` : `<span class="selo real">REAL</span>`;
@@ -1466,7 +1470,7 @@ async function abrir(id){
       tAnt = tFim;
     });
   } else if (m.result){ h += etapasInternas(m, audit, -Infinity, Infinity) + bolhaIa(m, null, true); }
-  else if (["queued","pending","running"].includes(m.status)) h += `<div class="msg ia"><div class="cab"><b>${esc((CURTO[m.squad_id]||"").toUpperCase())}</b><span class="selo" style="background:var(--warn);color:var(--bg)">${ROT[classe(m)]}</span></div><div class="acoes" style="opacity:1"><button type="button" data-ac="rodar">[executar agora]</button></div></div>`;
+  else if (["queued","pending","running"].includes(m.status)) h += `<div class="msg ia"><div class="cab"><b>${esc((CURTO[modoDe(m.squad_id)]||"").toUpperCase())}</b><span class="selo" style="background:var(--warn);color:var(--bg)">${ROT[classe(m)]}</span></div><div class="acoes" style="opacity:1"><button type="button" data-ac="rodar">[executar agora]</button></div></div>`;
   if (m.status === "awaiting_approval" && !steps.length) h += `<div class="msg ia"><div class="cab"><b>POLÍTICA</b><span class="selo" style="background:var(--vio);color:var(--bg)">APROVAR</span></div><div class="md">Missão de risco alto. Aprove para executar.</div><div class="acoes" style="opacity:1"><button type="button" data-ac="aprovar">[aprovar]</button></div></div>`;
   if (m.review_notes) h += `<div class="msg ia"><div class="cab"><b>REVISÃO CRUZADA</b><span>${esc(m.review_status)}</span></div><div class="md">${md(m.review_notes)}</div></div>`;
   if (S.enviando && S.enviandoId === id) h += bolhaViva();
@@ -1560,7 +1564,7 @@ $("msg").addEventListener("keydown", e => {
   if (sl.classList.contains("on") && ["ArrowDown","ArrowUp","Tab"].includes(e.key)){ e.preventDefault(); moverSlash(e.key === "ArrowUp" ? -1 : 1); return; }
   if (e.key === "Enter" && !e.shiftKey){
     e.preventDefault();
-    if (sl.classList.contains("on")){ const s = sl.querySelector(".sel"); if (s){ $("msg").value = s.dataset.c + " "; fecharSlash(); if (!s.dataset.c.match(/squad|modelo/)) enviar(); return; } }
+    if (sl.classList.contains("on")){ const s = sl.querySelector(".sel"); if (s){ $("msg").value = s.dataset.c + " "; fecharSlash(); if (!s.dataset.c.match(/squad|modo|modelo/)) enviar(); return; } }
     enviar();
   }
   if (e.key === "Escape") fecharSlash();
@@ -1568,7 +1572,7 @@ $("msg").addEventListener("keydown", e => {
 $("sugs").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; const ta = $("msg"); ta.value = b.dataset.t; autoAltura(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
 
 const CMDS = [
-  ["/squad", "fixa o squad: /squad agentes"], ["/modelo", "geral, coder ou raciocinio"], ["/claude", "envia esta conversa ao Claude"],
+  ["/modo", "fixa o modo: /modo memória, planejar, código ou revisar"], ["/modelo", "geral, coder ou raciocinio"], ["/claude", "envia esta conversa ao Claude"],
   ["/antigravity", "envia esta conversa ao Antigravity"], ["/limpar", "começa uma conversa nova"], ["/cadeia", "liga ou desliga a cadeia de 3 etapas"],
 ];
 let slashI = 0;
@@ -1588,10 +1592,11 @@ function comando(t){
   const [c, ...r] = t.split(/\s+/), arg = r.join(" ").toLowerCase();
   if (c === "/limpar"){ novaConversa(); return true; }
   if (c === "/cadeia"){ S.op.cadeia = !S.op.cadeia; pintarOpcoes(); toast(`Cadeia de 3 etapas ${S.op.cadeia ? "ligada" : "desligada"}`); return true; }
-  if (c === "/squad"){
-    const id = ORDEM_SQUADS.find(k => k === arg || CURTO[k].startsWith(arg)) || (arg === "auto" ? "" : null);
-    if (id === null){ toast("Squad não encontrado. Ex.: /squad agentes", true); return false; }
-    S.op.squad = id; pintarOpcoes(); toast(`Squad: ${id ? CURTO[id] : "automático"}`); return true;
+  if (c === "/modo" || c === "/squad"){
+    const semAc = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const id = ORDEM_MODOS.find(k => k === arg || semAc(CURTO[k]).startsWith(semAc(arg || "-"))) || (arg === "auto" ? "" : null);
+    if (id === null){ toast("Modo não encontrado. Ex.: /modo planejar", true); return false; }
+    S.op.squad = id; pintarOpcoes(); toast(`Modo: ${id ? CURTO[id] : "automático"}`); return true;
   }
   if (c === "/modelo"){
     const mapa = { geral:"qwen2.5:7b", coder:"qwen2.5-coder:7b", codigo:"qwen2.5-coder:7b", raciocinio:"deepseek-r1:8b", padrao:"" };
@@ -1618,7 +1623,7 @@ function pintarOpcoes(){
   pintarFaixa(); linhaCubo();
 }
 function opcoesDe(o){
-  if (o === "squad") return [["", "auto (o orquestrador escolhe)"], ...ORDEM_SQUADS.map(k => [k, CURTO[k] + (S.squads.find(s => s.id === k) ? " · " + S.squads.find(s => s.id === k).leader : "")])];
+  if (o === "squad") return [["", "auto (escolhe pelo pedido)"], ...ORDEM_MODOS.map(k => [k, CURTO[k] + (S.squads.find(s => s.id === k) ? " · " + S.squads.find(s => s.id === k).mission : "")])];
   if (o === "modelo"){ const ms = S.sys?.ollama?.models || ["qwen2.5:7b","qwen2.5-coder:7b","deepseek-r1:8b"]; const papel = { "qwen2.5:7b":"geral, rápido", "qwen2.5-coder:7b":"código", "deepseek-r1:8b":"raciocínio, lento" }; return [["", "padrão (qwen2.5:7b)"], ...ms.map(m => [m, m + (papel[m] ? " · " + papel[m] : "")])]; }
   if (o === "prov") return [["", "ollama (local, padrão)"], ["openai","openai"], ["gemini","gemini"], ["anthropic","anthropic"]];
   if (o === "exec") return [["master_ai","master_ai (responde aqui)"], ["claude","claude (gera e manda handoff)"], ["antigravity","antigravity (gera e manda handoff)"]];
@@ -1650,14 +1655,14 @@ function fecharSobre(){ $("sobre").classList.remove("on"); $("abas").querySelect
 async function abrirSobre(p){
   $("esq").classList.remove("on");
   $("abas").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === p));
-  const T = { squads:"> squads", base:"> base", entregaveis:"> entregáveis", claude:"> caixa do claude" };
+  const T = { squads:"> modos", base:"> base", entregaveis:"> entregáveis", claude:"> caixa do claude" };
   $("sobre-t").textContent = T[p]; $("sobre").classList.add("on");
   const c = $("sobre-c"); c.innerHTML = `<p class="sse">carregando…</p>`;
   try {
     if (p === "squads"){
-      c.innerHTML = `<div class="grade">` + ORDEM_SQUADS.map(k => { const s = S.squads.find(x => x.id === k) || {}, st = statsSquad(k), tot = Math.max(st.n, 1);
-        return `<button type="button" class="cel" data-sq="${k}"><b>${esc(s.name || CURTO[k])}</b><small>${esc(s.leader || "")}</small><small>${esc(s.mission || "")}</small><small>${st.n} missões · ${st.real} reais · ${st.sim} simuladas</small><div class="barra"><i style="width:${100*st.real/tot}%"></i><i class="s" style="width:${100*st.sim/tot}%"></i></div></button>`; }).join("") + `</div>`;
-      c.onclick = e => { const b = e.target.closest("[data-sq]"); if (b){ S.op.squad = b.dataset.sq; pintarOpcoes(); fecharSobre(); $("msg").focus(); toast(`Squad fixado: ${CURTO[b.dataset.sq]}`); } };
+      c.innerHTML = `<div class="grade">` + ORDEM_MODOS.map(k => { const s = S.squads.find(x => x.id === k) || {}, st = statsSquad(k), tot = Math.max(st.n, 1);
+        return `<button type="button" class="cel" data-sq="${k}"><b>${esc(s.name || CURTO[k])}</b><small>${esc(s.mission || "")}</small><small>${st.n} conversas · ${st.real} reais · ${st.sim} simuladas</small><div class="barra"><i style="width:${100*st.real/tot}%"></i><i class="s" style="width:${100*st.sim/tot}%"></i></div></button>`; }).join("") + `</div>`;
+      c.onclick = e => { const b = e.target.closest("[data-sq]"); if (b){ S.op.squad = b.dataset.sq; pintarOpcoes(); fecharSobre(); $("msg").focus(); toast(`Modo fixado: ${CURTO[b.dataset.sq]}`); } };
     }
     if (p === "base"){
       c.innerHTML = `<form class="busca" id="f-busca"><label class="sr" for="q-busca">Buscar</label><input id="q-busca" placeholder="> buscar na base local (FTS5)" autocomplete="off"><button class="btn main" type="submit">buscar</button></form><div id="r-busca"></div>`;
@@ -1700,7 +1705,7 @@ function pintarTerm(){
 
 /* ================= SSE ================= */
 const TAIL = {};
-const sqOk = x => ORDEM_SQUADS.includes(x) ? x : null;
+const sqOk = x => ORDEM_SQUADS.includes(modoDe(x)) ? modoDe(x) : null;
 function vozDoEvento(d){
   const msg = d.message || "", id = d.mission_id;
   if (d.type === "mind_routing" && d.stage === "routing" && sqOk(d.target)){ TAIL[d.target] = ""; falar(d.target, `> missão #${id} recebida`, "reset"); Cubo.pacote(d.target, false); }
@@ -1726,7 +1731,7 @@ function conectar(){
     const d = JSON.parse(e.data);
     if (d.type === "chat_token"){
       S.tokens++; Cubo.pulsar();
-      const sqT = ORDEM_SQUADS.includes(d.source) ? d.source : null;
+      const sqT = sqOk(d.source);
       if (sqT){
         TAIL[sqT] = ((TAIL[sqT] || "") + (d.meta?.token || "")).replace(/\s+/g, " ").slice(-40);
         falar(sqT, `> gerando · ${S.tokens} tok`, "gen"); falar(sqT, TAIL[sqT].trim(), "tail");
@@ -1765,7 +1770,7 @@ window.__nucleo = { Cubo, falar };
   if (S.demo){
     await carregarSquads(); S.eventos = window.MASTER_DEMO.eventos || []; S.mind = window.MASTER_DEMO.mind || null;
     falar("agents", "> missão #47 recebida", "reset"); falar("agents", "> memória: 2210 chars lidos"); falar("agents", "> pensando · qwen2.5:7b");
-    falar("agents", "> gerando · 212 tok", "gen"); falar("agents", "a capital do Brasil é Brasília, sede", "tail");
+    falar("memoria", "> gerando · 212 tok", "gen"); falar("memoria", "a capital do Brasil é Brasília, sede", "tail");
     setInterval(() => Cubo.pacote("agents", Math.random() > .3), 260);
     aplicarMente();
   }

@@ -4,7 +4,7 @@ import re
 import httpx
 from sqlmodel import Session, select
 from .memory import KnowledgeItem, add_knowledge_item
-from .squads import SQUADS
+from .squads import TEMAS_PESQUISA as SQUADS  # v3.0: a coleta de artigos usa os 12 temas antigos
 
 RESEARCH_PLANS: dict[str, dict] = {
     "ai_llm": {

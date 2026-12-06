@@ -307,14 +307,28 @@ PESO_VETOR = 0.1
 ultima_falha_vetorial: Optional[str] = None
 
 
-def _busca_vetorial_segura(session: Session, query: str, k: int) -> list[tuple[int, float, int]]:
+# v3.0: artigos científicos e consolidações deles são uma coleção à parte. Eram ~84% da
+# memória e nunca eram a resposta das perguntas do Hagy; atrapalhavam a busca ("placa de
+# vídeo" trazia o artigo PruneVid). Só entram quando a pergunta pede pesquisa.
+FONTES_PESQUISA = ("preprint", "peer_reviewed", "distilled_learning", "subagent_debate")
+_PEDE_PESQUISA = re.compile(
+    r"(?<![a-z])(artigo|paper|pesquis|estudo|cientific|arxiv|openalex|literatura|estado da arte|referencias? academ)",
+)
+
+
+def pede_pesquisa(query: str) -> bool:
+    """A pergunta pede artigos científicos? ("ache artigos sobre RAG", "o que diz a pesquisa")"""
+    return bool(_PEDE_PESQUISA.search(_sem_acento(query)))
+
+
+def _busca_vetorial_segura(session: Session, query: str, k: int, excluir_fontes=None) -> list[tuple[int, float, int]]:
     """Busca por significado: [(item_id, similaridade, início do melhor pedaço)].
     Qualquer problema (Ollama fora, modelo ausente) vira lista vazia."""
     global ultima_falha_vetorial
     try:
         from .vetores import busca_vetorial_partes
 
-        res = busca_vetorial_partes(session, query, k=k)
+        res = busca_vetorial_partes(session, query, k=k, excluir_fontes=excluir_fontes)
         ultima_falha_vetorial = None
         return res
     except Exception as exc:
@@ -333,8 +347,18 @@ def search_knowledge(
     limiar_hibrido: Optional[float] = None,
     vetor_relativo: Optional[float] = None,
     peso_vetor: Optional[float] = None,
+    pesquisa: Optional[bool] = None,
 ) -> list[dict]:
-    """modo: "auto" (palavras + significado quando houver vetores), "palavras" ou "hibrido"."""
+    """modo: "auto" (palavras + significado quando houver vetores), "palavras" ou "hibrido".
+    pesquisa: inclui os artigos científicos (None = só se a pergunta pedir; ver pede_pesquisa)."""
+    from .squads import modo_id
+
+    if pesquisa is None:
+        pesquisa = pede_pesquisa(query)
+    excluir = () if pesquisa else FONTES_PESQUISA
+    filtro_sql = "" if pesquisa else (
+        " AND ki.source_type NOT IN (" + ", ".join(f"'{f}'" for f in FONTES_PESQUISA) + ")"
+    )
     termos = termos_de_busca(query)
     candidatos: list[tuple[int, float, str]] = []  # (item_id, nota, trecho)
     if termos:
@@ -342,9 +366,10 @@ def search_knowledge(
         try:
             rows = session.connection().execute(
                 text(
-                    "SELECT item_id, bm25(knowledge_fts, 0.0, 6.0, 1.0, 2.0, 0.0) AS r, "
+                    "SELECT knowledge_fts.item_id, bm25(knowledge_fts, 0.0, 6.0, 1.0, 2.0, 0.0) AS r, "
                     "snippet(knowledge_fts, 2, '', '', ' … ', 40) AS s "
-                    "FROM knowledge_fts WHERE knowledge_fts MATCH :q ORDER BY r LIMIT :lim"
+                    "FROM knowledge_fts JOIN knowledgeitem ki ON ki.id = knowledge_fts.item_id "
+                    "WHERE knowledge_fts MATCH :q" + filtro_sql + " ORDER BY r LIMIT :lim"
                 ),
                 {"q": fts_query, "lim": max(limit * 8, 40)},
             ).fetchall()
@@ -352,7 +377,7 @@ def search_knowledge(
         except Exception:
             candidatos = []
 
-    vetoriais = _busca_vetorial_segura(session, query, max(limit * 8, 40)) if modo in ("auto", "hibrido") else []
+    vetoriais = _busca_vetorial_segura(session, query, max(limit * 8, 40), excluir) if modo in ("auto", "hibrido") else []
     if vetoriais:
         corte = vetoriais[0][1] * (VETOR_RELATIVO if vetor_relativo is None else vetor_relativo)
         vetoriais = [v for v in vetoriais if v[1] >= corte]
@@ -392,13 +417,16 @@ def search_knowledge(
         melhor = notas[0][0] if notas else 0.0
         items = [(it, trecho) for nota, it, trecho in notas if melhor <= 0 or nota >= melhor * RELEVANCIA_MINIMA]
     elif not termos:
-        items = [(it, "") for it in session.exec(select(KnowledgeItem).order_by(KnowledgeItem.id.desc()).limit(50)).all()]
+        stmt = select(KnowledgeItem)
+        if excluir:
+            stmt = stmt.where(KnowledgeItem.source_type.notin_(excluir))
+        items = [(it, "") for it in session.exec(stmt.order_by(KnowledgeItem.id.desc()).limit(50)).all()]
 
     filtered: list[tuple[KnowledgeItem, str]] = []
     for it, trecho in items:
         if validated_only and not it.validated:
             continue
-        if squad_id and it.domain != squad_id and it.scope != "collective":
+        if squad_id and modo_id(it.domain) != modo_id(squad_id) and it.scope != "collective":
             continue
         filtered.append((it, trecho))
         if len(filtered) >= limit:
@@ -431,15 +459,14 @@ def build_rag_context(
     """Contexto para o modelo. Ordem importa: o prompt corta o fim, então vem primeiro o
     que mais ajuda (fontes do RAG, depois a busca ao vivo do Obsidian, depois memórias)."""
     hits = search_knowledge(session, objective, squad_id=squad_id, validated_only=False, limit=limit)
-    episodes = session.exec(
-        select(EpisodicMemory)
-        .where(EpisodicMemory.squad_id == squad_id)
-        .order_by(EpisodicMemory.id.desc())
-        .limit(2)
-    ).all()
+    from .squads import ids_do_modo
+
+    # v3.0: a memória episódica (as 2 últimas missões do squad) saiu do prompt: entrava sem
+    # relação com a pergunta e ocupava espaço das notas. Continua gravada (/memory/episodic).
+    episodes = []
     procedures = session.exec(
         select(ProceduralMemory)
-        .where(ProceduralMemory.squad_id == squad_id, ProceduralMemory.approved == True)  # noqa: E712
+        .where(ProceduralMemory.squad_id.in_(ids_do_modo(squad_id)), ProceduralMemory.approved == True)  # noqa: E712
         .order_by(ProceduralMemory.id.desc())
         .limit(2)
     ).all()

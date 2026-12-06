@@ -10,7 +10,7 @@ from typing import Optional
 from sqlmodel import SQLModel, Field, Session, select
 
 from .memory import KnowledgeItem, add_knowledge_item
-from .squads import SQUADS, get_squad
+from .squads import TEMAS_PESQUISA, get_squad, get_tema
 
 
 class LearnedInsight(SQLModel, table=True):
@@ -54,7 +54,7 @@ def distill_all_articles(session: Session, sync_obsidian: bool = True) -> dict:
     created_insights = 0
     updated_obsidian = 0
 
-    for squad in SQUADS:
+    for squad in TEMAS_PESQUISA:  # v3.0: temas de pesquisa (os 12 squads antigos)
         articles = list(
             session.exec(
                 select(KnowledgeItem)

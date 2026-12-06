@@ -9,12 +9,11 @@ from app.db import Mission, recover_interrupted_missions
 
 
 def test_squads_have_phase2_structure():
-    assert len(SQUADS) == 12
+    # v3.0: 4 modos (eram 12 squads); cada um com instrução própria e um revisor
+    assert len(SQUADS) == 4
     for s in SQUADS:
-        assert s.leader
-        assert len(s.specialists) >= 2
-        assert len(s.allowed_tools) >= 1
-        assert s.review_squad_id
+        assert s.leader and s.system_prompt
+        assert s.review_squad_id in {x.id for x in SQUADS} and s.review_squad_id != s.id
 
 
 def test_queue_priority_dependency_and_approval():

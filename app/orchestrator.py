@@ -11,18 +11,31 @@ from .memory import EpisodicMemory, build_rag_context
 from .events import bus
 from .second_brain import search_second_brain, log_mission_to_second_brain
 from .learning_engine import learn_from_mission
-from .antigravity_bridge import build_antigravity_context, dispatch_mission_handoff
-from .subagents import select_subagent_context
+from .antigravity_bridge import dispatch_mission_handoff
 from .squads import route_objective
 
 SYSTEM_PROMPT = (
-    "Você é um especialista do MASTER AI operando em ambiente local solo (Windows, Ryzen 5 5600, 18 GB RAM, SQLite WAL + FastAPI). "
+    "Você é o MASTER AI, o assistente local do Hagy (roda no PC dele: Windows, Ryzen 5 5600, 16 GB de RAM, RX 580). "
     "Responda em português, direto e simples. Ajuste o tamanho ao pedido: pergunta simples → resposta curta, sem seções nem planos. "
     "Só use estrutura (fatos, hipóteses, recomendações, passos) quando o usuário pedir um plano, análise ou projeto. "
     "Nunca afirme ter executado ferramentas, testes ou pesquisas que não realizou. Não solicite segredos. "
     "Proibido sugerir prazos de meses, reuniões de equipe, microserviços ou migração para PostgreSQL salvo pedido explícito: "
-    "foque em passos técnicos concretos, arquivos reais e handoff imediato para Antigravity/Claude."
+    "foque em passos técnicos concretos e arquivos reais."
 )
+
+REGRA_FONTES = (
+    "Referências internas (use só se forem relevantes. Cite só a fonte de onde tirou a informação; se não usou "
+    "nenhuma referência, não cite fonte. Se a pergunta for sobre os projetos, notas ou dados do usuário e a "
+    "resposta não estiver nas referências, diga que não encontrou; nunca invente nomes, números, códigos, "
+    "arquivos ou caminhos)"
+)
+
+
+def contexto_da_pergunta(session: Session, consulta: str, squad) -> str:
+    """v3.0: o mesmo contexto no chat e nas missões: memória (palavra + significado) e o
+    Obsidian ao vivo. Antes as missões ainda colavam a lista dos 183 subagentes Xquads e os
+    projetos do Antigravity, que não ajudavam a responder e tiravam espaço das notas."""
+    return build_rag_context(session, consulta, squad.id, limit=3, extra_after_hits=search_second_brain(consulta, limit=3))
 
 _llm_lock = asyncio.Lock()
 
@@ -40,8 +53,7 @@ def _save_deliverable(mission: Mission, squad) -> str:
     filename = f"mission_{mission.id}_{squad.id}.md"
     md = (
         f"# Entrega — Missão #{mission.id}\n\n"
-        f"- **Squad:** {squad.name} (`{squad.id}`)\n"
-        f"- **Líder:** {squad.leader}\n"
+        f"- **Modo:** {squad.name} (`{squad.id}`)\n"
         f"- **Status:** `{mission.status}` (`{mission.mode}`)\n"
         f"- **Objetivo:** {mission.objective}\n\n"
         f"---\n\n{content}\n"
@@ -97,16 +109,9 @@ async def run_mission(
             "result": "Ação de alto impacto bloqueada para aprovação humana. Nenhuma ação externa foi executada.",
         }
     context_block = f"\nContexto da dependência concluída:\n{dependency_context[:1500]}\n" if dependency_context else ""
-    rag_block = (
-        "\nReferências internas (use só o que for relevante ao objetivo; ignore o resto. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte. Se a pergunta for sobre os projetos, notas ou dados do usuário e a resposta não estiver nas referências, diga que não encontrou; nunca invente nomes, números, códigos, arquivos ou caminhos):\n"
-        f"{rag_context[:contexto_max_chars()]}\n"
-    ) if rag_context else ""
+    rag_block = f"\n{REGRA_FONTES}:\n{rag_context[:contexto_max_chars()]}\n" if rag_context else ""
     prompt = (
-        f"Squad: {squad.name}\n"
-        f"Líder: {squad.leader}\n"
-        f"Especialistas: {', '.join(squad.specialists)}\n"
-        f"Escopo: {squad.mission}\n"
-        f"Diretriz do squad: {squad.system_prompt}\n"
+        f"Modo {squad.name}: {squad.system_prompt}\n"
         f"{context_block}"
         f"{rag_block}"
         f"Objetivo: {objective}\n"
@@ -165,14 +170,7 @@ async def execute_mission_record(session: Session, mission: Mission, squad) -> d
 
     # v2.6: o Obsidian entra logo depois das fontes do RAG. Antes vinha no fim e o corte do
     # prompt (1800 caracteres) jogava fora sempre (teste B: "não sei").
-    sb_context = search_second_brain(mission.objective, limit=3)
-    rag_context = build_rag_context(session, mission.objective, squad.id, limit=3, extra_after_hits=sb_context)
-    ag_context = build_antigravity_context(mission.objective)
-    sub_context = select_subagent_context(squad.id, mission.objective)
-    if sub_context:
-        ag_context = f"{ag_context}\n\n{sub_context}".strip() if ag_context else sub_context
-    if ag_context:
-        rag_context = f"{rag_context}\n\n{ag_context}".strip() if rag_context else ag_context
+    rag_context = contexto_da_pergunta(session, mission.objective, squad)
     if rag_context:
         bus.publish(
             "rag_sync",
@@ -369,19 +367,16 @@ def montar_prompt_chat(session: Session, objetivo: str, mission_id, squad, user_
     """Prompt de sistema do chat: persona do squad + fontes do RAG e do Obsidian.
     Usado pelo chat das missões e pela avaliação ao vivo (scripts/avaliar_memoria.py)."""
     consulta = consulta_rag_chat(objetivo, user_message)
-    # v2.6: o chat também consulta o Obsidian ao vivo (antes só as missões consultavam)
-    rag_context = build_rag_context(
-        session, consulta, squad.id, limit=3, extra_after_hits=search_second_brain(consulta, limit=3)
-    )
+    rag_context = contexto_da_pergunta(session, consulta, squad)
     system_prompt = (
         f"{SYSTEM_PROMPT}\n\n"
-        f"Você está conversando como {squad.leader} (squad {squad.name}). "
+        f"Modo {squad.name}: {squad.system_prompt}\n"
         f"Assunto desta conversa (missão #{mission_id}): {objetivo}\n"
         "Responda à ÚLTIMA mensagem do usuário. Não repita respostas anteriores; se ele pedir algo novo, faça o novo. "
         "Se ele pedir uma ação que você não pode executar (ex.: mandar para o Claude), diga em uma frase qual botão usar no painel."
     )
     if rag_context:
-        system_prompt += f"\n\nReferências internas (use só se forem relevantes. Cite só a fonte de onde tirou a informação; se não usou nenhuma referência, não cite fonte. Se a pergunta for sobre os projetos, notas ou dados do usuário e a resposta não estiver nas referências, diga que não encontrou; nunca invente nomes, números, códigos, arquivos ou caminhos):\n{rag_context[:contexto_max_chars()]}"
+        system_prompt += f"\n\n{REGRA_FONTES}:\n{rag_context[:contexto_max_chars()]}"
     return system_prompt
 
 

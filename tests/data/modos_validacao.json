@@ -1,0 +1,98 @@
+[
+ [
+  "memoria",
+  "Vale a pena trocar para um modelo de 14 bilhões de parâmetros na minha máquina?"
+ ],
+ [
+  "memoria",
+  "Por que o deepseek-r1 pensa tanto antes de responder?"
+ ],
+ [
+  "codigo",
+  "Escreva instruções de sistema para o assistente responder sempre em português"
+ ],
+ [
+  "codigo",
+  "A resposta da IA está demorando, como diminuir a latência da chamada?"
+ ],
+ [
+  "codigo",
+  "Conectar o Telegram ao MASTER AI para receber missões por mensagem"
+ ],
+ [
+  "codigo",
+  "Crie a integração com a API do Kiwi para buscar passagens"
+ ],
+ [
+  "planejar",
+  "Faça os squads dividirem uma tarefa grande em etapas e executarem sozinhos"
+ ],
+ [
+  "memoria",
+  "Como o orquestrador decide qual agente chama em seguida?"
+ ],
+ [
+  "planejar",
+  "Os botões do celular estão pequenos demais, ajuste a interface responsiva"
+ ],
+ [
+  "planejar",
+  "Quero um tema escuro mais bonito para o painel"
+ ],
+ [
+  "codigo",
+  "O site no ar está fora do ar, como fazer rollback da última versão?"
+ ],
+ [
+  "codigo",
+  "Automatize o backup e o reinício do servidor quando travar"
+ ],
+ [
+  "planejar",
+  "Me ajude a planejar as próximas entregas do Rumo com prazos"
+ ],
+ [
+  "planejar",
+  "Quebre a feature de alertas em histórias e estime cada uma"
+ ],
+ [
+  "planejar",
+  "Separar o motor de busca num serviço próprio ou manter tudo junto?"
+ ],
+ [
+  "memoria",
+  "Como os componentes do sistema conversam: API, fila, banco e modelo?"
+ ],
+ [
+  "codigo",
+  "Quero treinar o modelo com minhas próprias músicas, como preparar os dados?"
+ ],
+ [
+  "codigo",
+  "Como dividir notas longas em pedaços para indexar na memória vetorial?"
+ ],
+ [
+  "revisar",
+  "Alguém pode invadir meu PC pelo túnel do localhost.run?"
+ ],
+ [
+  "revisar",
+  "Quais permissões o agente deve ter para mexer nos meus arquivos?"
+ ],
+ [
+  "planejar",
+  "Quanto cobrar pelo plano premium do app de viagens?"
+ ],
+ [
+  "planejar",
+  "Quem seriam os primeiros clientes pagantes do gerador de música?"
+ ],
+ [
+  "memoria",
+  "Pesquise o que há de mais novo sobre agentes que aprendem sozinhos"
+ ],
+ [
+  "planejar",
+  "Escreva um texto para o LinkedIn mostrando o MASTER AI como projeto de portfólio"
+ ]
+]

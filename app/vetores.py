@@ -220,13 +220,17 @@ def _carregar_matriz(session: Session):
     chave = (_versao, settings.embed_model, conn.execute(text("SELECT COUNT(*) FROM knowledgevectorparte")).scalar())
     with _matriz_lock:
         if _matriz["chave"] == chave:
-            return _matriz["ids"], _matriz["inicios"], _matriz["dados"]
+            return _matriz["ids"], _matriz["inicios"], _matriz["dados"], _matriz["fontes"]
     rows = conn.execute(
-        text("SELECT item_id, inicio, vetor FROM knowledgevectorparte WHERE modelo = :m ORDER BY item_id, parte"),
+        text(
+            "SELECT p.item_id, p.inicio, p.vetor, COALESCE(ki.source_type, '') FROM knowledgevectorparte p "
+            "LEFT JOIN knowledgeitem ki ON ki.id = p.item_id WHERE p.modelo = :m ORDER BY p.item_id, p.parte"
+        ),
         {"m": settings.embed_model},
     ).fetchall()
     ids = [r[0] for r in rows]
     inicios = [r[1] for r in rows]
+    fontes = [r[3] for r in rows]
     try:
         import numpy as np
 
@@ -234,17 +238,22 @@ def _carregar_matriz(session: Session):
     except Exception:  # sem numpy: lista de listas
         dados = [_desempacotar(r[2]) for r in rows]
     with _matriz_lock:
-        _matriz.update(chave=chave, ids=ids, inicios=inicios, dados=dados)
-    return ids, inicios, dados
+        _matriz.update(chave=chave, ids=ids, inicios=inicios, dados=dados, fontes=fontes)
+    return ids, inicios, dados, fontes
 
 
-def busca_vetorial_partes(session: Session, consulta: str, k: int = 40) -> list[tuple[int, float, int]]:
+def busca_vetorial_partes(
+    session: Session, consulta: str, k: int = 40, excluir_fontes=None
+) -> list[tuple[int, float, int]]:
     """Itens mais parecidos com a consulta: [(item_id, similaridade, início do melhor pedaço)].
 
-    A nota do item é a do seu melhor pedaço. Lista vazia se não houver vetores."""
+    A nota do item é a do seu melhor pedaço. excluir_fontes: tipos de fonte que não entram
+    (v3.0: os artigos científicos, salvo quando a pergunta pede pesquisa). Lista vazia se não
+    houver vetores."""
     if not settings.embeddings_enabled:
         return []
-    ids, inicios, dados = _carregar_matriz(session)
+    ids, inicios, dados, fontes = _carregar_matriz(session)
+    fora = set(excluir_fontes or ())
     if not ids:
         return []
     q = vetor_da_consulta(consulta)  # pode levantar EmbeddingIndisponivel
@@ -262,7 +271,7 @@ def busca_vetorial_partes(session: Session, consulta: str, k: int = 40) -> list[
     saida, vistos = [], set()
     for i, sim in ordem:
         iid = ids[i]
-        if iid in vistos:
+        if iid in vistos or (fora and fontes[i] in fora):
             continue
         vistos.add(iid)
         saida.append((iid, sim, inicios[i]))

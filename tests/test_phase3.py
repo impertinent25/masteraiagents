@@ -34,7 +34,7 @@ def test_memory_rag_and_security():
             assert k["scope"] == "squad"
 
             # Unvalidated item should not appear when validated_only=true
-            s0 = c.get("/knowledge/search", params={"q": "ReAct", "validated_only": "true"}).json()
+            s0 = c.get("/knowledge/search", params={"q": "ReAct", "validated_only": "true", "pesquisa": "true"}).json()
             assert s0["count"] == 0
 
             # Validate and promote to collective
@@ -43,8 +43,11 @@ def test_memory_rag_and_security():
             assert kv["scope"] == "collective"
 
             # Now search returns it with citation
-            s1 = c.get("/knowledge/search", params={"q": "ReAct", "validated_only": "true"}).json()
+            s1 = c.get("/knowledge/search", params={"q": "ReAct", "validated_only": "true", "pesquisa": "true"}).json()
             assert s1["count"] == 1
+            # v3.0: artigo científico fica fora da busca normal; entra quando a pergunta pede pesquisa
+            assert c.get("/knowledge/search", params={"q": "ReAct"}).json()["count"] == 0
+            assert c.get("/knowledge/search", params={"q": "artigos sobre ReAct"}).json()["count"] == 1
             assert "[Fonte #" in s1["results"][0]["citation"]
 
             # 2. Security allowlist: .env and path traversal must be blocked (403)
@@ -69,7 +72,7 @@ def test_memory_rag_and_security():
             r = c.post(f"/missions/{m['id']}/run").json()
             assert r["mission"]["status"] == "completed_simulated"
 
-            eps = c.get("/memory/episodic", params={"squad_id": "agents"}).json()
+            eps = c.get("/memory/episodic", params={"squad_id": m["squad_id"]}).json()
             assert len(eps) >= 1
             assert eps[0]["mission_id"] == m["id"]
     finally:

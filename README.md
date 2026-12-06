@@ -1,7 +1,7 @@
 # MASTER AI
 
-Orquestrador de IA que roda inteiro no seu computador: um chat com 12 squads especializados,
-modelo local pelo Ollama, memória com fontes citadas e aprendizado contínuo com as notas do Obsidian.
+Assistente de IA que roda inteiro no seu computador: memória pessoal com fontes citadas (notas do Obsidian,
+sessões do Claude e decisões), modelo local pelo Ollama, 4 modos de resposta e ponte MCP para o Claude.
 
 **Guia completo (instalar, usar, aprimorar):** [docs/GUIA_MASTER_AI.pdf](docs/GUIA_MASTER_AI.pdf) · [versão em texto](docs/GUIA_MASTER_AI.md)
 
@@ -20,13 +20,13 @@ Linux e Mac: veja a seção 9 do guia.
 |---|---|
 | API (FastAPI) e rotas | `app/main.py` — documentação em http://127.0.0.1:8000/docs |
 | Orquestrador, chat e revisão | `app/orchestrator.py` |
-| 12 squads e roteamento | `app/squads.py` |
+| 4 modos (memória, planejar, código, revisar) e roteamento | `app/squads.py` |
 | Memória e busca com fontes (palavras FTS5 + significado bge-m3) | `app/memory.py`, `app/vetores.py` |
 | Aprendizado (👍 aprender / 👎 esquecer) | `app/learning_engine.py` |
 | Leitura do Obsidian (a cada 2 min) | `app/claude_sync.py` |
 | Painel Núcleo | `app/static/index.html` |
-| Servidor MCP (10 ferramentas) | `app/mcp_server.py` — `python -m app.mcp_server` |
-| Testes (73) | `tests/` — `python -m pytest -q` |
+| Servidor MCP (13 ferramentas: buscar, perguntar, registrar e esquecer memória...) | `app/mcp_server.py` — `python -m app.mcp_server` |
+| Testes (87) | `tests/` — `python -m pytest -q` |
 
 ## Arquivos de uso
 

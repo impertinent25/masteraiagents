@@ -1,44 +1,38 @@
 # MASTER AI — Guia para instalar, usar e aprimorar
 
-Versão 2.9.3 · 06/12/2026 · https://github.com/impertinent25/masteraiagents
+Versão 3.0.0 · 06/12/2026 · https://github.com/impertinent25/masteraiagents
 
 > Este arquivo e o `GUIA_MASTER_AI.pdf` saem do mesmo conteúdo.
 
 ## 1. O que é o MASTER AI
 
-O MASTER AI é um orquestrador de inteligência artificial que roda inteiro no seu computador. Você escreve um pedido num chat e ele escolhe, entre 12 equipes especializadas (os squads), a que mais entende do assunto. Essa equipe responde usando um modelo de linguagem local, servido pelo Ollama, e consulta a memória do sistema antes de responder.
+O MASTER AI é um assistente de inteligência artificial que roda inteiro no seu computador. O centro dele é a memória: as suas notas do Obsidian, o que o Claude registrou e as decisões dos seus projetos. Você pergunta num chat e ele responde com um modelo de linguagem local, servido pelo Ollama, citando de onde tirou a informação, ou diz que não encontrou.
 
 Nada sai da máquina: o modelo, o banco de dados e a memória ficam no seu PC. Por isso uma máquina mais forte faz diferença direta: dá para usar modelos maiores, que respondem melhor, e com menos espera.
 
 ### O que ele faz
 
-- **Chat com squads:** cada pergunta vira uma missão, encaminhada ao squad certo pelo assunto.
-- **Memória com fontes:** busca em artigos científicos, notas do Obsidian e missões passadas, e cita a fonte usada no formato [Fonte #id]. Acha por palavra e por significado: “placa de vídeo” encontra a nota que só diz “RX 580”.
+- **4 modos:** memória, planejar, código e revisar. Ele escolhe pelo pedido, ou você fixa um.
+- **Memória com fontes:** busca nas notas do Obsidian, nas sessões do Claude e nas missões passadas, e cita a fonte usada no formato [Fonte #id]. Acha por palavra e por significado: “placa de vídeo” encontra a nota que só diz “RX 580”. Artigos científicos ficam à parte e só entram quando você pede pesquisa.
 - **Não inventa:** quando a resposta não está na memória, ele diz que não encontrou.
 - **Aprende com o Obsidian:** lê as notas do cofre a cada 2 minutos. Nota nova entra, nota editada atualiza e nota apagada é esquecida.
 - **Cadeia de 3 etapas:** quebra um pedido grande em diagnóstico, plano e validação, o que ajuda modelos pequenos (7B).
-- **Você ensina:** o botão “aprender” transforma o que a resposta trouxe em conhecimento para todos os squads; o botão “esquecer” tira da memória. Outro squad também pode revisar (revisão cruzada).
+- **Você ensina:** o botão “aprender” transforma o que a resposta trouxe em conhecimento validado; o botão “esquecer” tira da memória.
 - **Medição:** medir_memoria.bat mostra quantas perguntas sobre os seus projetos ele acerta e quanto tempo leva, com histórico.
 - **Segurança:** pedidos de risco alto ou crítico ficam parados até alguém aprovar.
-- **Painel Núcleo:** chat no estilo ChatGPT com um cérebro 3D no centro; os agentes aparecem como cubos menores que alimentam o cérebro enquanto trabalham.
-- **API e MCP:** tudo o que o painel faz também está na API (página /docs) e num servidor MCP.
+- **Painel Núcleo:** chat no estilo ChatGPT com um cérebro 3D no centro.
+- **Ponte com o Claude (MCP):** o Claude busca na sua memória, pergunta ao modelo local e registra decisões direto nela.
 
-### Os 12 squads
+### Os 4 modos
 
-| Squad | Cuida de |
-|---|---|
-| Fundamentos de IA e LLMs | modelos, embeddings, redes neurais, modelos locais |
-| APIs de IA e Prompt Engineering | prompts, APIs generativas |
-| MCP e Integrações | protocolo MCP, conectores |
-| Agentes Autônomos e Multiagentes | orquestração de agentes |
-| UX/UI com IA | interfaces, experiência do usuário |
-| DevOps e AIOps | operação, confiabilidade, deploy |
-| Gestão de Projetos | planejamento, roadmap |
-| Arquitetura de Sistemas com IA | desenho de sistemas |
-| Dados, RAG e Fine-tuning | dados, busca com fontes, ajuste de modelos |
-| Segurança e Governança | riscos, políticas, proteção |
-| Produto e Micro-SaaS | produto, negócio |
-| Pesquisa Técnica e Carreira | pesquisa, documentação |
+| Modo | Para quê | Como responde |
+|---|---|---|
+| memória (padrão) | perguntas sobre os seus projetos e notas, e perguntas gerais rápidas | curto, com a fonte, ou “não encontrei” |
+| planejar | ideias, projetos, próximos passos, arquitetura, produto, design | objetivo, passos numerados, decisões e riscos |
+| código | programar, depurar, automatizar, servidores, modelos locais | código que roda, onde colocar e como testar |
+| revisar | criticar e conferir algo pronto; segurança e riscos | problemas do mais grave ao menos grave e um veredito |
+
+Até a versão 2.9.3 eram 12 “squads”. Na prática eram o mesmo modelo com 12 apresentações diferentes; os 4 modos mudam o que importa, que é o jeito de responder. Conversas antigas continuam abrindo (cada squad antigo virou o modo mais próximo).
 
 ## 2. O que precisa ter na máquina
 
@@ -70,14 +64,15 @@ Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linh
 2. **Instale o Python e o Ollama** (seção 2) e abra o Ollama uma vez para ele ficar rodando.
 3. **Dê dois cliques em instalar_master_ai.bat.** Ele confere o Python, cria o ambiente .venv, instala as dependências, cria o .env, baixa os modelos qwen2.5:7b e bge-m3, roda os testes e abre o painel.
 4. **O painel abre em http://127.0.0.1:8000/**. Nas próximas vezes, use só iniciar_master_ai.bat.
-5. **Encha a memória** (a instalação nova começa vazia): com o painel ligado, rode `.venv\Scripts\python.exe scripts\popular_conhecimento.py`. Ele busca artigos no arXiv e no OpenAlex para os 12 squads (até 20 por squad em cada rodada; use --rodadas 3 para mais).
+5. **Encha a memória** (a instalação nova começa vazia): com o painel ligado, rode `.venv\Scripts\python.exe scripts\popular_conhecimento.py`. Ele busca artigos no arXiv e no OpenAlex para 12 temas (até 20 por tema em cada rodada; use --rodadas 3 para mais). Os artigos ficam numa coleção à parte e só entram quando você pede pesquisa; o que mais importa é ligar o seu Obsidian (seção 5).
 
 > O banco master_ai.db não vem no projeto de propósito: ele guarda as conversas e as notas pessoais de quem usa. Cada instalação cria o seu.
 
 ## 4. Usar o painel
 
-- **Escreva no chat** e envie. O cérebro do centro mostra qual squad pegou o pedido, e a resposta chega aos poucos (streaming).
-- **Conversa interna:** os passos que os agentes trocaram ficam num bloco recolhível junto da resposta.
+- **Escreva no chat** e envie. O cérebro do centro mostra qual modo pegou o pedido, e a resposta chega aos poucos (streaming).
+- **Modo:** “auto” escolhe pelo pedido; fixe um em modo: no rodapé ou com /modo planejar.
+- **Etapas internas:** o que aconteceu por dentro (busca, modelo, votos) fica num bloco recolhível junto da resposta.
 - **Modelo:** escolha por pedido. “padrão” usa o que está no .env.
 - **Executor:** master_ai responde aqui mesmo. claude e antigravity preparam um pacote de tarefa (handoff) para outra ferramenta; na máquina de outra pessoa, deixe em master_ai.
 - **Cadeia 3x:** liga a quebra do pedido em 3 etapas. Começa desligada; com modelo grande, quase nunca é necessária.
@@ -93,7 +88,7 @@ Para trocar o padrão: baixe o modelo com `ollama pull qwen2.5:14b`, mude a linh
 
 ## 5. Memória e Obsidian
 
-Toda resposta é montada com três fontes, nesta ordem: a base de conhecimento (artigos e notas), a busca ao vivo no Obsidian e as memórias do squad (missões anteriores e procedimentos aprovados).
+Toda resposta é montada com duas fontes, nesta ordem: a memória (notas, sessões do Claude e aprendizados; artigos só quando você pede pesquisa) e a busca ao vivo no Obsidian. O mesmo contexto vale no chat e nas missões.
 
 ### Como ele acha as coisas
 
@@ -106,13 +101,13 @@ Toda resposta é montada com três fontes, nesta ordem: a base de conhecimento (
 - **O que ele ignora:** índices, modelos de nota, desenhos do Excalidraw, arquivos de instrução para IA (CLAUDE.md, AGENTS.md, GEMINI.md) e os registros que o próprio MASTER AI escreve (para não aprender com o próprio eco).
 - **De quem é cada nota:** o que o Claude registrou aparece como [Claude]; o resto como [Obsidian]. Só as pastas que começam com A0 (A00 Inbox, A04 Daily Notes…) contam como notas pessoais de quem usa.
 - **Para conferir:** abra http://127.0.0.1:8000/learning/claude-status — mostra quantas notas entraram e quando foi a última leitura.
-- **Aprendizado automático:** o que o modelo responde em missões fica guardado só para o squad. Vira conhecimento de todos com o botão “aprender” no painel ou quando uma revisão cruzada aprova; “esquecer” apaga.
+- **Aprendizado automático:** o que o modelo responde em missões fica guardado só para aquele modo. Vira conhecimento de todos com o botão “aprender” no painel ou quando uma revisão cruzada aprova; “esquecer” apaga.
 
 ## 6. API, MCP e testes
 
 - **API:** http://127.0.0.1:8000/docs lista todas as rotas em português, com botão para testar.
-- **MCP:** o servidor MCP roda com `.venv\Scripts\python.exe -m app.mcp_server` dentro da pasta do projeto. Ele expõe 10 ferramentas (criar e rodar missão, buscar conhecimento, status do sistema, handoffs e aprender com o Obsidian).
-- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 73 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
+- **MCP:** o servidor MCP roda com `.venv\Scripts\python.exe -m app.mcp_server` dentro da pasta do projeto. Ele expõe 13 ferramentas, entre elas: buscar na memória, perguntar ao modelo local (sem gravar nada), registrar e esquecer memória, criar e rodar missão, handoffs e aprender com o Obsidian.
+- **Testes:** `.venv\Scripts\python.exe -m pytest -q`. São 87 e precisam passar antes de qualquer envio. Eles usam um banco temporário e não mexem nos seus dados.
 
 ### Medir a memória
 
@@ -183,7 +178,7 @@ Depois abra http://127.0.0.1:8000/ no navegador.
 |---|---|
 | app/main.py | API e rotas |
 | app/orchestrator.py | monta o contexto, chama o modelo, chat e revisão |
-| app/squads.py | os 12 squads e o roteamento por assunto |
+| app/squads.py | os 4 modos, o roteamento pelo pedido e os 12 temas de pesquisa |
 | app/memory.py | base de conhecimento, busca por palavra, fusão e trechos das fontes |
 | app/vetores.py | busca por significado (vetores por pedaço de nota) |
 | app/claude_sync.py | leitura do Obsidian |
@@ -191,7 +186,7 @@ Depois abra http://127.0.0.1:8000/ no navegador.
 | app/llm.py | conexão com o Ollama e provedores externos |
 | app/static/index.html | o painel Núcleo |
 | app/mcp_server.py | servidor MCP |
-| subagents/ | os perfis dos 183 subagentes usados como contexto |
-| tests/ | os 73 testes |
+| subagents/ | catálogo dos 183 subagentes Xquads (fora do prompt desde a v3.0) |
+| tests/ | os 87 testes |
 | scripts/ | popular a memória, gerar vetores, medir e ajustar a busca, reler o Obsidian |
 | iniciar / reiniciar / instalar / medir_memoria .bat | atalhos do dia a dia |

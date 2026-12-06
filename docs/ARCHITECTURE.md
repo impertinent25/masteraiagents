@@ -1,42 +1,42 @@
-# MASTER AI — arquitetura
+# MASTER AI — arquitetura (v3.0)
+
+## Papel
+- **Claude** é o cérebro que pensa e age (código, arquivos, git, decisões).
+- **MASTER AI** é a memória pessoal do Hagy e um assistente local, gratuito e offline.
+  O Claude conversa com ele pelo MCP; o Hagy, pelo painel Núcleo.
 
 ## Diretrizes
-- Local-first: inferência e persistência no ambiente do usuário.
-- Modelos abertos servidos inicialmente pelo Ollama.
-- Supervisor central mantém o estado e encaminha missões.
-- Squads especializadas compartilham memória coletiva com proveniência.
-- Eventos e decisões devem ser auditáveis.
-- Autonomia limitada por políticas, escopo, tempo, tentativas e permissões.
-
-## Squads
-1. Fundamentos de IA e LLMs
-2. APIs de IA e Prompt Engineering
-3. MCP e Integrações
-4. Agentes Autônomos e Multiagentes
-5. UX/UI com IA
-6. DevOps e AIOps
-7. Gestão de Projetos
-8. Arquitetura de Sistemas com IA
-9. Dados, RAG e Fine-tuning
-10. Segurança e Governança
-11. Produto e Micro-SaaS
-12. Pesquisa Técnica e Carreira
-
-## Evolução arquitetural
-MVP: FastAPI + SQLite + Ollama + roteamento determinístico + auditoria.
-Fase seguinte: LangGraph com nós planner/router/specialist/reviewer/memory-writer, PostgreSQL e pgvector.
-Depois: Redis para filas, RAG com fontes versionadas, MCP com permissões por ferramenta, Next.js, OpenTelemetry/Grafana e workflows duráveis.
+- Local-first: modelo, banco e memória no PC (FastAPI + SQLite + Ollama). Para um usuário num PC,
+  SQLite com vetores dá conta; Postgres, Redis, LangGraph e Next.js do plano original não são necessários.
+- Toda mudança passa pela medição (`medir_memoria.bat`, `avaliacao/historico.csv`).
+- Nada vira verdade sozinho: conhecimento validado vem do 👍 no painel, do registro pelo Claude ou de
+  revisão aprovada.
+- Responder com fonte ou dizer que não encontrou; nunca inventar.
 
 ## Memória
-- Operacional: estado das missões.
-- Episódica: experiências e resultados.
-- Semântica: conhecimento validado via RAG/pgvector.
-- Procedural: playbooks aprovados.
-- Coletiva: conhecimento compartilhado entre squads, com versão e proveniência.
+- Entradas: notas do Obsidian (a cada 2 min), sessões e decisões do Claude (Obsidian ou MCP),
+  aprendizados de missões com 👍.
+- Busca: palavras (SQLite FTS5 + glossário PT→termos técnicos) e significado (bge-m3, um vetor por
+  pedaço de ~700 caracteres), fundidas por posição com peso 0,1 para o significado.
+- Artigos científicos (arXiv/OpenAlex) são uma coleção à parte: só entram quando a pergunta pede
+  pesquisa ou com `pesquisa=true`.
 
-## Política de autonomia
-Leitura/análise dentro do workspace: permitida.
-Escrita: apenas workspace autorizado, com diff.
-Comandos: allowlist, timeout, sandbox e log.
-Deploy, exclusão, credenciais, pagamentos, publicação externa e mudanças críticas: aprovação humana.
-Dry-run, circuit breaker e limite de passos antes de ação de impacto.
+## Modos (eram 12 squads até a v2.9.3)
+| Modo | Para quê |
+|---|---|
+| memoria | perguntas sobre os projetos e notas do Hagy, e perguntas gerais rápidas (padrão) |
+| planejar | ideias, projetos, próximos passos, arquitetura, produto, design |
+| codigo | programar, depurar, automatizar, servidores, modelos locais |
+| revisar | criticar e conferir algo pronto; segurança e riscos |
+
+Os ids antigos dos squads continuam valendo (viram o modo correspondente). Os 12 temas antigos
+seguem como temas da coleta de artigos.
+
+## Prompt
+O mesmo no chat e nas missões: instrução geral + instrução do modo + referências (memória e Obsidian)
+com a regra de citar a fonte ou dizer que não encontrou. Subagentes Xquads, contexto do Antigravity e
+memória episódica saíram do prompt na v3.0 (ocupavam espaço e não ajudavam a responder).
+
+## Autonomia
+O MASTER AI não executa ações: responde, planeja e registra. Ações (código, arquivos, comandos) ficam
+com o Claude. Fila, worker e cadeia de etapas existem, desligados por padrão.

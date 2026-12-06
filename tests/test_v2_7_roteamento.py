@@ -1,14 +1,15 @@
-"""v2.7: roteamento dos 12 squads por palavra inteira, sem acento, com peso por intenção.
+"""v3.0: roteamento dos 4 modos (memoria, planejar, codigo, revisar).
 
-Medido em 06/12: o roteamento antigo acertava 56% dos pedidos de exemplo, 21% de frases
-novas e 57% dos pedidos reais do Hagy; o novo, 98%, 88% e 90%.
+Até a v2.9.3 eram 12 squads: 12 textos na frente do mesmo modelo. As 72 frases rotuladas
+foram reclassificadas pela intenção do pedido (pergunta, plano, código, revisão); o
+vocabulário foi ajustado olhando todas elas (06/12: 43/48 e 22/24).
 """
 import json
 from pathlib import Path
 
 import pytest
 
-from app.squads import pontuar_rotas, route_objective
+from app.squads import SQUADS, get_squad, modo_id, route_objective
 
 DADOS = Path(__file__).resolve().parent / "data"
 
@@ -18,39 +19,53 @@ def _acerto(nome: str) -> float:
     return sum(route_objective(q).id == esperado for esperado, q in d) / len(d)
 
 
+def test_sao_4_modos():
+    assert [s.id for s in SQUADS] == ["memoria", "planejar", "codigo", "revisar"]
+
+
 def test_acerto_nos_exemplos_rotulados():
-    assert _acerto("roteamento.json") >= 0.90
+    assert _acerto("modos.json") >= 0.85
 
 
-def test_acerto_em_frases_novas():
-    assert _acerto("roteamento_validacao.json") >= 0.80
+def test_acerto_em_outras_frases():
+    assert _acerto("modos_validacao.json") >= 0.85
 
 
-@pytest.mark.parametrize("pedido, errado", [
-    ("Quero construir uma casa no jogo", "ux_ui"),          # "ui" dentro de "constr-ui-r"
-    ("Qual a capital do Brasil?", "apis_prompting"),       # "api" dentro de "c-api-tal"
-    ("Me conta uma piada", "research_career"),
+@pytest.mark.parametrize("pergunta", [
+    "Qual é a placa de vídeo do PC do Hagy?",
+    "Em que arquivo fica a configuração de MCP do Antigravity?",
+    "Por que o painel do Rumo não subiu na porta 8765?",
+    "O que decidimos sobre o Núcleo?",
+    "oi",
+    "faça um resumo de quem você é",
 ])
-def test_pedaco_de_palavra_nao_rotea(pedido, errado):
-    assert route_objective(pedido).id != errado
+def test_perguntas_sobre_os_projetos_e_conversa_vao_para_memoria(pergunta):
+    assert route_objective(pergunta).id == "memoria"
 
 
-def test_sem_intencao_clara_vai_para_o_padrao():
-    assert route_objective("faça um resumo de quem você é").id == "agents"
-    assert route_objective("oi").id == "agents"
+@pytest.mark.parametrize("pedido, modo", [
+    ("revise este código python", "revisar"),            # revisão vence o assunto
+    ("corrige esse erro no script", "codigo"),
+    ("qual a melhor forma de ler json em python", "codigo"),
+    ("quero um plano para lançar o app", "planejar"),
+    ("crie uma tela de login bonita", "planejar"),
+    ("SEGURANÇA da API local, tem algum problema?", "revisar"),
+    ("seguranca da api local, tem algum problema?", "revisar"),
+])
+def test_intencao_decide_o_modo(pedido, modo):
+    assert route_objective(pedido).id == modo
 
 
-def test_acento_e_variacao_de_palavra():
-    assert route_objective("Integrar o painel com o Notion").id == "mcp"
-    assert route_objective("integração com o Notion").id == "mcp"
-    assert route_objective("SEGURANÇA da API local").id == "security_governance"
-    assert route_objective("seguranca da api local").id == "security_governance"
+@pytest.mark.parametrize("pedido", ["Quero construir uma casa no jogo", "Qual a capital do Brasil?"])
+def test_pedaco_de_palavra_nao_rotea(pedido):
+    # "ui" dentro de "constr-ui-r" e "api" dentro de "c-api-tal" não contam
+    assert route_objective(pedido).id in ("memoria", "planejar")
 
 
-def test_intencao_pesa_mais_que_assunto():
-    # fala de agente, mas o pedido é de segurança
-    assert route_objective("Crie guardrails para o agente não apagar arquivos").id == "security_governance"
-    # fala de RAG, mas o pedido é pesquisa
-    assert route_objective("Ache artigos científicos sobre RAG híbrido").id == "research_career"
-    notas = pontuar_rotas("Ache artigos científicos sobre RAG híbrido")
-    assert notas["research_career"] > notas["data_finetuning"]
+def test_ids_antigos_continuam_valendo():
+    assert modo_id("architecture") == "planejar" and get_squad("architecture").id == "planejar"
+    assert get_squad("security_governance").id == "revisar"
+    assert get_squad("data_finetuning").id == "memoria"
+    assert get_squad("agents").id == "codigo"
+    assert get_squad("nao_existe") is None
+    assert modo_id(None) is None
